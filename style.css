@@ -133,6 +133,7 @@ body {
 
 .main-content {
   flex: 1;
+  min-width: 0;
   padding: 22px 26px;
   overflow-x: auto;
 }
@@ -154,6 +155,10 @@ body {
   margin-bottom: 18px;
 }
 
+.page-header > div:first-child {
+  flex: 1 1 260px;
+}
+
 .page-header h1 {
   font-size: 22px;
   margin-bottom: 4px;
@@ -167,13 +172,16 @@ body {
 .filter-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px;
+  max-width: 100%;
 }
 
 .filter-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 140px;
 }
 
 .filter-group.is-hidden {
@@ -185,6 +193,7 @@ body {
   color: var(--muted);
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 select {
@@ -193,7 +202,8 @@ select {
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: 13px;
-  min-width: 155px;
+  min-width: 140px;
+  max-width: 210px;
 }
 
 .kpi-grid {
@@ -548,5 +558,11 @@ th {
 @media (max-width: 768px) {
   .target-list-wrap {
     grid-template-columns: 1fr;
+  }
+
+  .filter-group,
+  select {
+    width: 100%;
+    max-width: 100%;
   }
 }

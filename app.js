@@ -85,6 +85,7 @@ document.getElementById("monProgramFilter").addEventListener("change", () => {
   populateMonitoringFilters();
   renderMonitoringPage();
 });
+document.getElementById("monSessionFilter").addEventListener("change", renderMonitoringPage);
 document.getElementById("monUnivFilter").addEventListener("change", renderMonitoringPage);
 document.getElementById("monGroupFilter").addEventListener("change", renderMonitoringPage);
 document.getElementById("monClassFilter").addEventListener("change", renderMonitoringPage);
@@ -94,6 +95,7 @@ document.getElementById("calendarProgramFilter").addEventListener("change", () =
   populateCalendarFilters(detectConflicts(state.calendarRows));
   renderCalendarPage();
 });
+document.getElementById("calendarSessionFilter").addEventListener("change", renderCalendarPage);
 document.getElementById("calendarMonthFilter").addEventListener("change", renderCalendarPage);
 document.getElementById("calendarGroupFilter").addEventListener("change", renderCalendarPage);
 
@@ -142,6 +144,10 @@ function getField(row, candidates) {
     }
   }
   return "";
+}
+
+function getSessionTypeValue(row) {
+  return getField(row, ["Jenis Sesi", "Jenis_Sesi", "Jenis"]);
 }
 
 function getFieldByPrefix(row, prefixes) {
@@ -248,6 +254,7 @@ function setFilterVisibility(wrapId, hasData) {
 }
 
 function fillSelectOptions(selectEl, allLabel, values, keepValue) {
+  if (!selectEl) return;
   const uniqueSorted = [...new Set(values.map((v) => String(v || "").trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "id")
   );
@@ -1128,11 +1135,13 @@ function renderMentorPage() {
 // --- Monitoring Awardee ---
 function populateMonitoringFilters() {
   const progSel = document.getElementById("monProgramFilter");
+  const sesSel = document.getElementById("monSessionFilter");
   const univSel = document.getElementById("monUnivFilter");
   const grpSel = document.getElementById("monGroupFilter");
   const clsSel = document.getElementById("monClassFilter");
 
   const curProg = progSel.value;
+  const curSes = sesSel.value;
   const curUniv = univSel.value;
   const curGrp = grpSel.value;
   const curCls = clsSel.value;
@@ -1149,6 +1158,7 @@ function populateMonitoringFilters() {
         getField(r, ["Pilihan Program", "Jenis Program", "Program", "_sourceProgram"]) === activeProg
       );
 
+  fillSelectOptions(sesSel, "Semua Jenis Sesi", base.map((r) => getSessionTypeValue(r)), curSes);
   fillSelectOptions(univSel, "Semua Universitas", base.map((r) => getField(r, ["Universitas", "Kampus"])), curUniv);
   fillSelectOptions(grpSel, "Semua Kelompok", base.map((r) => getField(r, ["Kelompok", "Kelompok berapa?"])), curGrp);
   fillSelectOptions(clsSel, "Semua Kelas", base.map((r) => getField(r, ["Kelas Pembinaan", "Kelas"])), curCls);
@@ -1158,16 +1168,19 @@ function renderMonitoringPage() {
   populateMonitoringFilters();
 
   const selProg = document.getElementById("monProgramFilter").value;
+  const selSes = document.getElementById("monSessionFilter").value;
   const selUniv = document.getElementById("monUnivFilter").value;
   const selGrp = document.getElementById("monGroupFilter").value;
   const selCls = document.getElementById("monClassFilter").value;
 
   const filtered = state.monitoringRows.filter((r) => {
     const p = getField(r, ["Pilihan Program", "Jenis Program", "Program", "_sourceProgram"]);
+    const s = getSessionTypeValue(r);
     const u = getField(r, ["Universitas", "Kampus"]);
     const g = getField(r, ["Kelompok", "Kelompok berapa?"]);
     const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
     if (selProg !== "ALL" && p !== selProg) return false;
+    if (selSes !== "ALL" && s !== selSes) return false;
     if (selUniv !== "ALL" && u !== selUniv) return false;
     if (selGrp !== "ALL" && g !== selGrp) return false;
     if (selCls !== "ALL" && c !== selCls) return false;
@@ -1326,7 +1339,7 @@ function isValidCalendarRow(row) {
   const tanggal = getField(row, ["Tanggal", "Date"]);
   const tema = getField(row, ["Tema Kelas", "Judul", "Topik", "Kegiatan"]);
   const program = getField(row, ["Program", "Jenis Program"]);
-  const jenis = getField(row, ["Jenis Sesi", "Jenis"]);
+  const jenis = getSessionTypeValue(row);
   const kelompok = getField(row, ["Kelompok", "Group"]);
   const jamMulai = getField(row, ["Jam Mulai", "Jam Selesai", "Jam"]);
 
@@ -1428,7 +1441,7 @@ function detectConflicts(rows) {
       idx,
       row,
       program: getField(row, ["Program", "Jenis Program", "_sourceProgram"]),
-      jenisSesi: getField(row, ["Jenis Sesi"]),
+      jenisSesi: getSessionTypeValue(row),
       tema: getField(row, ["Tema Kelas"]),
       kelompok: getField(row, ["Kelompok"]),
       tanggalRaw: getField(row, ["Tanggal"]),
@@ -1482,17 +1495,26 @@ function detectConflicts(rows) {
 
 function populateCalendarFilters(enriched) {
   const progSelect = document.getElementById("calendarProgramFilter");
+  const sesSelect = document.getElementById("calendarSessionFilter");
   const monthSelect = document.getElementById("calendarMonthFilter");
   const grpSelect = document.getElementById("calendarGroupFilter");
 
   const curProg = progSelect.value;
+  const curSes = sesSelect.value;
   const curMonth = monthSelect.value;
   const curGrp = grpSelect.value;
 
   fillSelectOptions(progSelect, "Semua Program", enriched.map((x) => x.program), curProg);
-  fillSelectOptions(monthSelect, "Semua Bulan", enriched.map((x) => x.monthKey), curMonth);
 
-  const groups = enriched.map((x) => x.kelompok);
+  const activeProg = progSelect.value;
+  const progScoped = activeProg === "ALL"
+    ? enriched
+    : enriched.filter((x) => x.program === activeProg);
+
+  fillSelectOptions(sesSelect, "Semua Jenis Sesi", progScoped.map((x) => x.jenisSesi), curSes);
+  fillSelectOptions(monthSelect, "Semua Bulan", progScoped.map((x) => x.monthKey), curMonth);
+
+  const groups = progScoped.map((x) => x.kelompok);
   const hasGroup = groups.some(Boolean);
   setFilterVisibility("calendarGroupFilterWrap", hasGroup);
   if (hasGroup) {
@@ -1565,14 +1587,16 @@ function renderCalendarPage() {
   populateCalendarFilters(enriched);
 
   const selProg = document.getElementById("calendarProgramFilter").value;
+  const selSes = document.getElementById("calendarSessionFilter").value;
   const selMonth = document.getElementById("calendarMonthFilter").value;
   const selGrp = document.getElementById("calendarGroupFilter").value;
 
   const filtered = enriched.filter((item) => {
     const matchProg = selProg === "ALL" || item.program === selProg;
+    const matchSes = selSes === "ALL" || item.jenisSesi === selSes;
     const matchMonth = selMonth === "ALL" || item.monthKey === selMonth;
     const matchGrp = selGrp === "ALL" || item.kelompok === selGrp;
-    return matchProg && matchMonth && matchGrp;
+    return matchProg && matchSes && matchMonth && matchGrp;
   });
 
   renderMiniCalendarGrid(filtered);
