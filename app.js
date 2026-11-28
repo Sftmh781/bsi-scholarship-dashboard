@@ -1,0 +1,1760 @@
+// --- Konfigurasi Multi-File / Multi-Sheet CSV (Publish to web -> .csv) ---
+const DATA_SOURCES = [
+  { kind: "awardee", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vT2y_2gkC9LcV_Qv7AMD1lvgPQA0K5MHQLq70vDy1mcBbs5rTZpPV7Jx3vBuGyBwpLtubSBPYzhD_EV/pub?gid=0&single=true&output=csv" },
+  { kind: "calendar", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vT2y_2gkC9LcV_Qv7AMD1lvgPQA0K5MHQLq70vDy1mcBbs5rTZpPV7Jx3vBuGyBwpLtubSBPYzhD_EV/pub?gid=1880101419&single=true&output=csv" },
+  { kind: "monitoring", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSKrUW0khB6DcI4KFtL1QDeYalZZVrZYt3WJO-VvG4KwqpzvzZ8jASUoQv4D13hGE_FZlVKAS00VWcZ/pub?gid=383725404&single=true&output=csv" },
+
+  { kind: "rekap_feedback", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1011301278&single=true&output=csv" },
+  { kind: "mentoring", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=216521120&single=true&output=csv" },
+  { kind: "training", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1900694742&single=true&output=csv" },
+  { kind: "fasil", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1349785732&single=true&output=csv" }
+];
+
+const AUTO_REFRESH_MINUTES = 0;
+
+// Batas jeda antar sesi di hari yang sama: 3 jam = 180 menit
+const MIN_GAP_MINUTES = 180;
+
+// Pemetaan Link Zoom yang bisa diklik (sesuaikan URL dengan link Zoom kamu)
+const ZOOM_LINKS = {
+  "zoom prestasi": "https://zoom.us/j/1111111111",
+  "zoom utama": "https://zoom.us/j/1111111111",
+  "zoom alternatif": "https://zoom.us/j/2222222222"
+};
+
+const state = {
+  awardeeRows: [],
+  calendarRows: [],
+  mentoringRows: [],
+  trainingRows: [],
+  beritaAcaraRows: [],
+  rekapFeedbackRows: [],
+  rekapRawMatrix: [],
+  monitoringRows: [],
+  charts: {}
+};
+
+const SKRIPSI_ORDER = [
+  "Belum menyusun skripsi",
+  "Penyusunan judul/topik",
+  "Penyusunan proposal",
+  "Bab 1–3",
+  "Seminar proposal",
+  "Pengambilan data",
+  "Analisis data",
+  "Penulisan Bab 4–5",
+  "Revisi akhir",
+  "Menunggu jadwal sidang",
+  "Sudah selesai / Lulus sidang"
+];
+
+// --- Navigasi ---
+document.querySelectorAll(".nav-item:not(:disabled)").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`page-${btn.dataset.page}`).classList.add("active");
+
+    if (btn.dataset.page === "report-awardee") renderAwardeePage();
+    else if (btn.dataset.page === "report-mentor") renderMentorPage();
+    else if (btn.dataset.page === "monitoring-awardee") renderMonitoringPage();
+    else if (btn.dataset.page === "calendar") renderCalendarPage();
+  });
+});
+
+// Event listener filter Report Awardee
+document.getElementById("awardeeProgramFilter").addEventListener("change", () => {
+  populateAwardeeFilters();
+  renderAwardeePage();
+});
+document.getElementById("awardeeUnivFilter").addEventListener("change", renderAwardeePage);
+document.getElementById("awardeeGroupFilter").addEventListener("change", renderAwardeePage);
+
+// Event listener filter Report Mentor
+document.getElementById("mentorProgramFilter").addEventListener("change", () => {
+  populateMentorFilters(true);
+  renderMentorPage();
+});
+document.getElementById("mentorGroupFilter").addEventListener("change", renderMentorPage);
+document.getElementById("mentorClassFilter").addEventListener("change", renderMentorPage);
+document.getElementById("mentorNameFilter").addEventListener("change", renderMentorPage);
+
+// Event listener filter Monitoring Awardee
+document.getElementById("monProgramFilter").addEventListener("change", () => {
+  populateMonitoringFilters();
+  renderMonitoringPage();
+});
+document.getElementById("monUnivFilter").addEventListener("change", renderMonitoringPage);
+document.getElementById("monGroupFilter").addEventListener("change", renderMonitoringPage);
+document.getElementById("monClassFilter").addEventListener("change", renderMonitoringPage);
+
+// Event listener filter Calendar
+document.getElementById("calendarProgramFilter").addEventListener("change", () => {
+  populateCalendarFilters(detectConflicts(state.calendarRows));
+  renderCalendarPage();
+});
+document.getElementById("calendarMonthFilter").addEventListener("change", renderCalendarPage);
+document.getElementById("calendarGroupFilter").addEventListener("change", renderCalendarPage);
+
+document.getElementById("btnReload").addEventListener("click", loadAllData);
+
+// --- Helper CSV & Parsing ---
+function withCacheBust(url) {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_t=${Date.now()}`;
+}
+
+function fetchCsv(url) {
+  return new Promise((resolve, reject) => {
+    Papa.parse(withCacheBust(url), {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => resolve(results.data || []),
+      error: (err) => reject(err)
+    });
+  });
+}
+
+function fetchCsvRaw(url) {
+  return new Promise((resolve, reject) => {
+    Papa.parse(withCacheBust(url), {
+      download: true,
+      header: false,
+      skipEmptyLines: true,
+      complete: (results) => resolve(results.data || []),
+      error: (err) => reject(err)
+    });
+  });
+}
+
+function normalizeHeaderText(h) {
+  return String(h || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function getField(row, candidates) {
+  const keys = Object.keys(row || {});
+  for (const cand of candidates) {
+    const found = keys.find((k) => normalizeHeaderText(k) === normalizeHeaderText(cand));
+    if (found && row[found] !== undefined && row[found] !== null) {
+      return String(row[found]).trim();
+    }
+  }
+  return "";
+}
+
+function getFieldByPrefix(row, prefixes) {
+  const keys = Object.keys(row || {});
+  for (const pref of prefixes) {
+    const found = keys.find((k) => normalizeHeaderText(k).startsWith(normalizeHeaderText(pref)));
+    if (found && row[found] !== undefined && row[found] !== null) {
+      return String(row[found]).trim();
+    }
+  }
+  return "";
+}
+
+function parseNumericScore(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const match = String(raw).trim().match(/(\d+(?:[.,]\d+)?)/);
+  if (!match) return null;
+  const num = Number(match[1].replace(",", "."));
+  return Number.isNaN(num) ? null : num;
+}
+
+function parsePercentScore(raw) {
+  const n = parseNumericScore(raw);
+  if (n === null) return null;
+  const str = String(raw);
+  if (!str.includes("%") && n > 0 && n <= 1) {
+    return Number((n * 100).toFixed(1));
+  }
+  return Number(n.toFixed(1));
+}
+
+function wrapAxisLabel(label, maxChars = 28) {
+  const str = String(label || "").trim();
+  if (!str) return "-";
+  const words = str.split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    if (!cur) {
+      cur = w;
+    } else if ((cur + " " + w).length <= maxChars) {
+      cur += " " + w;
+    } else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length > 1 ? lines : str;
+}
+
+function splitMultiValue(raw) {
+  if (!raw) return [];
+  const cleaned = String(raw).trim();
+  if (!cleaned || cleaned === "-") return [];
+  const parts = cleaned.includes("\n")
+    ? cleaned.split(/\r?\n/)
+    : cleaned.includes("|")
+      ? cleaned.split("|")
+      : [cleaned];
+  return parts
+    .map((s) => s.trim())
+    .filter((s) => s && s !== "-" && !["tidak ada", "belum ada", "belum tau", "belum tahu"].includes(s.toLowerCase()));
+}
+
+function splitFlexibleItems(raw) {
+  if (!raw) return [];
+  const s = String(raw).trim();
+  if (!s || s === "-") return [];
+  const lines = s.includes("\n") ? s.split(/\r?\n/) : s.split("|");
+  const out = [];
+  lines.forEach((line) => {
+    line.split(/,(?!\d{3}\b)/).forEach((p) => {
+      const clean = p.replace(/^[\-\•\*]+\s*/, "").trim();
+      if (
+        clean &&
+        clean !== "-" &&
+        !["tidak ada", "belum ada", "belum tau", "belum tahu", "n/a", "na"].includes(clean.toLowerCase())
+      ) {
+        out.push(clean);
+      }
+    });
+  });
+  return out;
+}
+
+function isCompletedAssessment(val) {
+  if (val === true || val === 1) return true;
+  if (!val) return false;
+  const v = String(val).trim().toLowerCase();
+  if (["false", "unchecked", "belum", "no", "tidak", "0", "-", "belum mengisi", "belum ada"].includes(v)) {
+    return false;
+  }
+  if (["true", "checked", "ya", "yes", "sudah", "selesai", "1", "✓", "✔", "v"].includes(v)) {
+    return true;
+  }
+  return v.length > 0;
+}
+
+function setFilterVisibility(wrapId, hasData) {
+  const el = document.getElementById(wrapId);
+  if (!el) return;
+  el.classList.toggle("is-hidden", !hasData);
+}
+
+function fillSelectOptions(selectEl, allLabel, values, keepValue) {
+  const uniqueSorted = [...new Set(values.map((v) => String(v || "").trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, "id")
+  );
+  selectEl.innerHTML =
+    `<option value="ALL">${escapeHtml(allLabel)}</option>` +
+    uniqueSorted.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+  if (keepValue && [...selectEl.options].some((o) => o.value === keepValue)) {
+    selectEl.value = keepValue;
+  } else {
+    selectEl.value = "ALL";
+  }
+}
+
+function countTopItems(rows, fieldCandidates, limit = 8) {
+  const map = new Map();
+  rows.forEach((row) => {
+    splitMultiValue(getField(row, fieldCandidates)).forEach((item) => {
+      map.set(item, (map.get(item) || 0) + 1);
+    });
+  });
+  return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit);
+}
+
+function countOrderedSkripsi(rows) {
+  const counts = new Map(SKRIPSI_ORDER.map((label) => [label, 0]));
+  const extra = new Map();
+
+  rows.forEach((row) => {
+    const raw = getField(row, ["Progres Penyusunan Skripsi", "Progres Skripsi", "Fase Skripsi", "Tahapan Penyusunan Skripsi"]);
+    splitMultiValue(raw).forEach((item) => {
+      const normalized = item.replace(/-/g, "–");
+      const matched = SKRIPSI_ORDER.find(
+        (s) => s.toLowerCase() === item.toLowerCase() || s.toLowerCase() === normalized.toLowerCase()
+      );
+      if (matched) counts.set(matched, counts.get(matched) + 1);
+      else extra.set(item, (extra.get(item) || 0) + 1);
+    });
+  });
+
+  return [...counts.entries(), ...extra.entries()].filter(([, v]) => v > 0);
+}
+
+// --- Pengelompokan Linear ---
+function classifyCompanyLinear(name) {
+  const low = name.toLowerCase();
+  if (/(bsi|bank|mandiri|bca|bri|bni|ojk|bi\b|j\.?p\.?\s*morgan|goldman|citi|hsbc|prospera|fintech|keuangan)/.test(low)) {
+    return "Perbankan & Jasa Keuangan";
+  }
+  if (/(bcg|boston consulting|mckinsey|bain|deloitte|pwc|pricewaterhouse|ernst|ey\b|kpmg|big\s*4|accenture|konsultan|consulting|advisory)/.test(low)) {
+    return "Konsultan & Big 4";
+  }
+  if (/(google|microsoft|meta|amazon|aws|apple|goto|gojek|tokopedia|traveloka|shopee|bukalapak|bytedance|tiktok|ibm|oracle|telkom|startup|tech)/.test(low)) {
+    return "Teknologi & Ekosistem Digital";
+  }
+  if (/(paragon|unilever|wings|nestle|indofood|mayora|fmcg|consumer|loreal|wardah|kahf)/.test(low)) {
+    return "FMCG & Consumer Goods";
+  }
+  if (/(pertamina|pln\b|chevron|medco|antam|vale|energi|tambang|mining|bumn|kementerian|pemerintah|ngo|yayasan)/.test(low)) {
+    return "BUMN, Energi & Sektor Publik";
+  }
+  return "Perusahaan Lainnya";
+}
+
+function classifyPositionLinear(role) {
+  const low = role.toLowerCase();
+  if (/(software|engineer|developer|full\s*stack|frontend|backend|mobile|devops|qa|cyber|security|data|analyst|scientist|ai\b|machine\s*learning|product\s*manager|ui\/ux|ux|it\b|system)/.test(low)) {
+    return "Tech, Data, Product & Digital";
+  }
+  if (/(finance|financial|accounting|akuntansi|audit|tax|pajak|investment\s*banking|banking|treasury|fp&a|consultant|consulting|strategy)/.test(low)) {
+    return "Finance, Banking & Consulting";
+  }
+  if (/(hr\b|human\s*resource|talent|people|management\s*trainee|\bmt\b|business\s*development|sales|marketing|brand|operation|supply\s*chain|project\s*manager)/.test(low)) {
+    return "Business, MT, HR & Ops";
+  }
+  if (/(konselor|counselor|csr|sustainability|esg|researcher|peneliti|economist|ekonom|teacher|guru|dosen|public\s*policy|sosial)/.test(low)) {
+    return "Riset, Kebijakan, Sosial & Edukasi";
+  }
+  return "Posisi Lainnya";
+}
+
+function classifySkillLinear(skill) {
+  const low = skill.toLowerCase();
+  if (/(excel|spreadsheet|sql|tableau|power\s*bi|pengolahan\s*data|olah\s*data|data\s*analy|statistik|python\s*data)/.test(low)) {
+    return "Data, Spreadsheet & Analytics";
+  }
+  if (/(coding|programming|web|app|ai\b|artificial\s*intelligence|prompt|cyber|penetration|security|cloud|machine\s*learning)/.test(low)) {
+    return "Coding, AI & Cybersecurity";
+  }
+  if (/(desain|design|canva|figma|editing|video|konten|content|copywriting|digital\s*marketing|seo|sem|sosmed|social\s*media)/.test(low)) {
+    return "Konten, Desain & Digital Marketing";
+  }
+  if (/(komunikasi|communication|kolaborasi|collaboration|public\s*speaking|leadership|project|office|workspace|notion)/.test(low)) {
+    return "Kolaborasi & Produktivitas Digital";
+  }
+  return "Skill Digital Lainnya";
+}
+
+function countGroupedLinear(rows, fieldCandidates, classifierFn, limit = 8) {
+  const categoryCounts = new Map();
+  const categoryExamples = new Map();
+
+  rows.forEach((row) => {
+    const items = splitFlexibleItems(getField(row, fieldCandidates));
+    const matchedCatsInRow = new Set();
+
+    items.forEach((item) => {
+      const cat = classifierFn(item);
+      matchedCatsInRow.add(cat);
+      if (!categoryExamples.has(cat)) categoryExamples.set(cat, new Map());
+      const exMap = categoryExamples.get(cat);
+      exMap.set(item, (exMap.get(item) || 0) + 1);
+    });
+
+    matchedCatsInRow.forEach((cat) => {
+      categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+    });
+  });
+
+  return [...categoryCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([cat, count]) => {
+      const topEx = [...(categoryExamples.get(cat)?.entries() || [])]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([k]) => k);
+      return { label: cat, count, examples: topEx };
+    });
+}
+
+// --- Chart Helper ---
+function renderChart(canvasId, { type = "bar", labels = [], datasets = [], horizontal = true, stacked = false, wrapChars = 32, fontSize = 11 }) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx) return;
+  if (state.charts[canvasId]) {
+    state.charts[canvasId].destroy();
+  }
+
+  const isDoughnut = type === "doughnut" || type === "pie";
+  const palette = ["#0d9488", "#f59e0b", "#3b82f6", "#10b981", "#6366f1", "#ec4899", "#14b8a6", "#64748b"];
+
+  const finalDatasets = datasets.map((ds) => ({
+    borderRadius: isDoughnut ? 0 : 6,
+    backgroundColor: isDoughnut ? palette : (ds.backgroundColor || "#0d9488"),
+    ...ds
+  }));
+
+  state.charts[canvasId] = new Chart(ctx, {
+    type,
+    data: {
+      labels: isDoughnut ? labels : labels.map((l) => wrapAxisLabel(l, wrapChars)),
+      datasets: finalDatasets
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      indexAxis: !isDoughnut && horizontal ? "y" : "x",
+      layout: {
+        padding: {
+          left: 8,
+          right: 14,
+          top: 8,
+          bottom: 8
+        }
+      },
+      plugins: {
+        legend: {
+          display: isDoughnut || stacked || datasets.length > 1,
+          position: "bottom"
+        }
+      },
+      scales: isDoughnut
+        ? {}
+        : {
+            x: { stacked, beginAtZero: true, ticks: { precision: 0, font: { size: fontSize } } },
+            y: {
+              stacked,
+              beginAtZero: true,
+              ticks: {
+                precision: 0,
+                autoSkip: false,
+                padding: 8,
+                font: { size: fontSize }
+              }
+            }
+          }
+    }
+  });
+}
+
+function buildReadinessChart(rows) {
+  const indicators = [
+    { label: "CV Profesional", keys: ["CV Profesional"] },
+    { label: "Profil LinkedIn", keys: ["Profil LinkedIn", "Profil Linkedin"] },
+    { label: "Riset Target Perusahaan", keys: ["Riset target perusahaan", "Riset Target Perusahaan"] },
+    { label: "Simulasi Interview", keys: ["Simulasi Interview"] },
+    { label: "Relasi Karier", keys: ["Relasi karir", "Relasi Karier"] },
+    { label: "Sertifikasi Bahasa", keys: ["Sertifikasi bahasa", "Sertifikasi Bahasa"] },
+    { label: "Sertifikasi Kompetensi", keys: ["Sertifikasi kompetensi", "Sertifikasi Kompetensi"] }
+  ];
+
+  const sudah = [];
+  const proses = [];
+  const belum = [];
+
+  indicators.forEach((ind) => {
+    let cSudah = 0;
+    let cProses = 0;
+    let cBelum = 0;
+
+    rows.forEach((r) => {
+      const val = getField(r, ind.keys).toLowerCase();
+      if (!val || val === "-") return;
+      if (val.includes("pernah") || val.includes("mendapatkan") || val.includes("sudah") || val.includes("punya")) {
+        cSudah++;
+      } else if (val.includes("ada, tetapi") || val.includes("proses") || val.includes("sedang")) {
+        cProses++;
+      } else {
+        cBelum++;
+      }
+    });
+
+    sudah.push(cSudah);
+    proses.push(cProses);
+    belum.push(cBelum);
+  });
+
+  renderChart("chartKesiapan", {
+    type: "bar",
+    labels: indicators.map((i) => i.label),
+    horizontal: true,
+    stacked: true,
+    wrapChars: 30,
+    datasets: [
+      { label: "Sudah / Pernah", data: sudah, backgroundColor: "#0d9488" },
+      { label: "Ada / Masih Proses", data: proses, backgroundColor: "#f59e0b" },
+      { label: "Belum / Tidak Ada", data: belum, backgroundColor: "#cbd5e1" }
+    ]
+  });
+}
+
+// --- Report Awardee ---
+function populateAwardeeFilters() {
+  const progSel = document.getElementById("awardeeProgramFilter");
+  const univSel = document.getElementById("awardeeUnivFilter");
+  const grpSel = document.getElementById("awardeeGroupFilter");
+
+  const curProg = progSel.value;
+  const curUniv = univSel.value;
+  const curGrp = grpSel.value;
+
+  const programs = state.awardeeRows.map((r) => getField(r, ["Jenis Program", "Program", "Jenis_Program", "_sourceProgram"]));
+  fillSelectOptions(progSel, "Semua Program", programs, curProg);
+
+  const activeProg = progSel.value;
+  const progFiltered = activeProg === "ALL"
+    ? state.awardeeRows
+    : state.awardeeRows.filter((r) => getField(r, ["Jenis Program", "Program", "Jenis_Program", "_sourceProgram"]) === activeProg);
+
+  const univs = progFiltered.map((r) => getField(r, ["Universitas", "Perguruan Tinggi", "Kampus"]));
+  fillSelectOptions(univSel, "Semua Universitas", univs, curUniv);
+
+  const groups = progFiltered.map((r) => getField(r, ["Kelompok", "Kelompok berapa?", "Kelompok Mentoring"]));
+  const hasGroup = groups.some(Boolean);
+  setFilterVisibility("awardeeGroupFilterWrap", hasGroup);
+  if (hasGroup) {
+    fillSelectOptions(grpSel, "Semua Kelompok", groups, curGrp);
+  }
+}
+
+function renderAwardeePage() {
+  const selProg = document.getElementById("awardeeProgramFilter").value;
+  const selUniv = document.getElementById("awardeeUnivFilter").value;
+  const selGrp = document.getElementById("awardeeGroupFilter").value;
+
+  const filtered = state.awardeeRows.filter((r) => {
+    const prog = getField(r, ["Jenis Program", "Program", "Jenis_Program", "_sourceProgram"]);
+    const univ = getField(r, ["Universitas", "Perguruan Tinggi", "Kampus"]);
+    const grp = getField(r, ["Kelompok", "Kelompok berapa?", "Kelompok Mentoring"]);
+    if (selProg !== "ALL" && prog !== selProg) return false;
+    if (selUniv !== "ALL" && univ !== selUniv) return false;
+    if (selGrp !== "ALL" && grp !== selGrp) return false;
+    return true;
+  });
+
+  const total = filtered.length;
+  const minatCount = filtered.filter((r) =>
+    isCompletedAssessment(getField(r, ["Assesment Minat Bakat", "Assessment Minat Bakat", "Assessment Minat dan Bakat", "Minat Bakat"]))
+  ).length;
+  const kompCount = filtered.filter((r) =>
+    isCompletedAssessment(getField(r, ["Assesment Kompetensi", "Assessment Kompetensi", "Kompetensi"]))
+  ).length;
+  const idpCount = filtered.filter((r) => isCompletedAssessment(getField(r, ["IDP"]))).length;
+
+  const pct = (n) => (total ? `${((n / total) * 100).toFixed(1)}% dari total` : "0% dari total");
+
+  document.getElementById("kpiTotalAwardee").textContent = total.toLocaleString("id-ID");
+  document.getElementById("kpiTotalSub").textContent = `Filter: ${selProg === "ALL" ? "Semua Program" : selProg}`;
+  document.getElementById("kpiMinat").textContent = minatCount.toLocaleString("id-ID");
+  document.getElementById("kpiMinatSub").textContent = pct(minatCount);
+  document.getElementById("kpiKompetensi").textContent = kompCount.toLocaleString("id-ID");
+  document.getElementById("kpiKompetensiSub").textContent = pct(kompCount);
+  document.getElementById("kpiIdp").textContent = idpCount.toLocaleString("id-ID");
+  document.getElementById("kpiIdpSub").textContent = pct(idpCount);
+
+  const aktivitasEntries = countTopItems(filtered, ["Aktivitas Saat Ini", "Aktivitas Awardee Saat Ini", "Aktivitas"], 8);
+  const skripsiEntries = countOrderedSkripsi(filtered);
+  const pengalamanEntries = countTopItems(filtered, ["Pengalaman", "Pengalaman Awardee", "Pengalaman Awardee BSI Scholarship"], 10);
+  const univEntries = countTopItems(filtered, ["Universitas", "Perguruan Tinggi", "Kampus"], 10);
+  const karierEntries = countTopItems(filtered, ["Rencana Karier", "Rencana Karir"], 8);
+  const industriEntries = countTopItems(filtered, ["Bidang/Industri", "Industri/Bidang", "Bidang Industri"], 12);
+  const tantanganEntries = countTopItems(filtered, ["Tantangan memasuki dunia karir", "Tantangan Terbesar Dalam Memasuki Dunia Karier", "Tantangan"], 8);
+  const tujuanEntries = countTopItems(filtered, ["Tujuan Utama Dalam Pekerjaan", "Tujuan Utama", "Yang ingin dicapai"], 8);
+  const skillGrouped = countGroupedLinear(filtered, ["Skill Digital Yang Ingin Dipelajari", "Skill Digital"], classifySkillLinear, 8);
+
+  const insightEl = document.getElementById("awardeeInsightCards");
+  const topAktivitas = aktivitasEntries[0] || ["-", 0];
+  const topSkripsi = skripsiEntries.slice().sort((a, b) => b[1] - a[1])[0] || ["-", 0];
+  const topTantangan = tantanganEntries[0] || ["-", 0];
+  const topKarier = karierEntries[0] || ["-", 0];
+
+  insightEl.innerHTML = `
+    <div class="insight-item">
+      <div class="insight-item-title">Aktivitas Terbanyak</div>
+      <div class="insight-item-main">${escapeHtml(topAktivitas[0])}</div>
+      <div class="insight-item-sub">${topAktivitas[1]} awardee (${total ? ((topAktivitas[1] / total) * 100).toFixed(1) : 0}%)</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-item-title">Tahap Skripsi Dominan</div>
+      <div class="insight-item-main">${escapeHtml(topSkripsi[0])}</div>
+      <div class="insight-item-sub">${topSkripsi[1]} awardee sedang di tahap ini</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-item-title">Tantangan Karier Terbesar</div>
+      <div class="insight-item-main">${escapeHtml(topTantangan[0])}</div>
+      <div class="insight-item-sub">Dikeluhkan ${topTantangan[1]} awardee</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-item-title">Arah Karier Utama</div>
+      <div class="insight-item-main">${escapeHtml(topKarier[0])}</div>
+      <div class="insight-item-sub">${topKarier[1]} awardee memilih jalur ini</div>
+    </div>
+  `;
+
+  renderChart("chartAktivitas", {
+    wrapChars: 34,
+    labels: aktivitasEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: aktivitasEntries.map((e) => e[1]) }]
+  });
+  renderChart("chartSkripsi", {
+    wrapChars: 32,
+    labels: skripsiEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: skripsiEntries.map((e) => e[1]), backgroundColor: "#0284c7" }]
+  });
+  renderChart("chartPengalaman", {
+    wrapChars: 30,
+    labels: pengalamanEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: pengalamanEntries.map((e) => e[1]) }]
+  });
+  renderChart("chartUniversitas", {
+    wrapChars: 32,
+    labels: univEntries.map((e) => e[0]),
+    datasets: [{ label: "Awardee", data: univEntries.map((e) => e[1]), backgroundColor: "#0f766e" }]
+  });
+
+  buildReadinessChart(filtered);
+
+  renderChart("chartKarier", {
+    type: "doughnut",
+    labels: karierEntries.map((e) => e[0]),
+    datasets: [{ data: karierEntries.map((e) => e[1]) }]
+  });
+  renderChart("chartIndustri", {
+    wrapChars: 30,
+    labels: industriEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: industriEntries.map((e) => e[1]) }]
+  });
+  renderChart("chartTantangan", {
+    wrapChars: 36,
+    labels: tantanganEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: tantanganEntries.map((e) => e[1]), backgroundColor: "#d97706" }]
+  });
+  renderChart("chartTujuan", {
+    wrapChars: 32,
+    labels: tujuanEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: tujuanEntries.map((e) => e[1]), backgroundColor: "#2563eb" }]
+  });
+  renderChart("chartSkillDigital", {
+    wrapChars: 30,
+    labels: skillGrouped.map((x) => x.label),
+    datasets: [{ label: "Jumlah Awardee", data: skillGrouped.map((x) => x.count), backgroundColor: "#7c3aed" }]
+  });
+
+  const companyGrouped = countGroupedLinear(filtered, ["Target Perusahaan"], classifyCompanyLinear, 6);
+  const positionGrouped = countGroupedLinear(
+    filtered,
+    ["Posisi yg diharapkan", "Posisi yang diharapkan", "Posisi Diharapkan"],
+    classifyPositionLinear,
+    6
+  );
+
+  document.getElementById("topTargetBox").innerHTML = `
+    <div class="target-col">
+      <h4>Klaster Target Perusahaan</h4>
+      ${companyGrouped.length
+        ? companyGrouped.map((x) => `
+            <div class="target-row" title="${escapeHtml(x.examples.join(", "))}">
+              <div>
+                <div><strong>${escapeHtml(x.label)}</strong></div>
+                <div class="kpi-sub">${escapeHtml(x.examples.join(", "))}</div>
+              </div>
+              <span class="target-count">${x.count}</span>
+            </div>
+          `).join("")
+        : `<div class="empty-note">Belum ada data</div>`}
+    </div>
+    <div class="target-col">
+      <h4>Klaster Posisi Diharapkan</h4>
+      ${positionGrouped.length
+        ? positionGrouped.map((x) => `
+            <div class="target-row" title="${escapeHtml(x.examples.join(", "))}">
+              <div>
+                <div><strong>${escapeHtml(x.label)}</strong></div>
+                <div class="kpi-sub">${escapeHtml(x.examples.join(", "))}</div>
+              </div>
+              <span class="target-count">${x.count}</span>
+            </div>
+          `).join("")
+        : `<div class="empty-note">Belum ada data</div>`}
+    </div>
+  `;
+}
+
+// --- Report Mentor & Parsing Rekap Feedback ---
+function resolveRowProgram(row, mentorName = "") {
+  const fromSource = getField(row, ["_sourceProgram"]);
+  if (fromSource) return fromSource;
+
+  const explicitProg = getField(row, ["Jenis Program", "Program", "Pilihan Program", "Jalur"]);
+  if (explicitProg) return explicitProg;
+
+  const prestasiMentors = new Set([
+    "rusdi musha ishak",
+    "marita kristianingrum",
+    "amalia mustika sari",
+    "evinka puti imuri",
+    "luthfi bukhari",
+    "agi sukma g",
+    "akhsin muamar"
+  ]);
+  return prestasiMentors.has(String(mentorName || "").trim().toLowerCase()) ? "Prestasi" : "Inspirasi";
+}
+
+function parseRekapMatrix(matrix) {
+  if (!Array.isArray(matrix) || matrix.length < 2) return [];
+
+  let headerRowIdx = -1;
+  let maxMentorHits = 0;
+  for (let i = 0; i < Math.min(matrix.length, 8); i++) {
+    const row = matrix[i] || [];
+    const hits = row.filter((c) => normalizeHeaderText(c) === "nama mentor").length;
+    if (hits > maxMentorHits) {
+      maxMentorHits = hits;
+      headerRowIdx = i;
+    }
+  }
+  if (headerRowIdx === -1) return [];
+
+  const headerRow = matrix[headerRowIdx] || [];
+  const normHeader = headerRow.map((h) => normalizeHeaderText(h));
+
+  const mentorIndices = [];
+  normHeader.forEach((h, idx) => {
+    if (h === "nama mentor") mentorIndices.push(idx);
+  });
+
+  const leftStart = mentorIndices[0] ?? 12;
+  const rightStart = mentorIndices[1] ?? 22;
+  const thirdStart = mentorIndices[2] ?? -1;
+
+  const findColInRange = (startIdx, endIdx, predicates, fallbackIdx) => {
+    const limit = endIdx > startIdx ? endIdx : normHeader.length;
+    if (startIdx >= 0) {
+      for (let i = startIdx; i < limit; i++) {
+        const h = normHeader[i];
+        if (!h) continue;
+        if (predicates.some((fn) => fn(h))) return i;
+      }
+    }
+    return fallbackIdx;
+  };
+
+  const lMentor = leftStart;
+  const lProg = findColInRange(leftStart, rightStart, [(h) => h.includes("jenis program") || h === "program"], leftStart + 1);
+  const lGrp = findColInRange(leftStart, rightStart, [(h) => h === "kelompok"], leftStart + 2);
+  const lInd1 = findColInRange(leftStart, rightStart, [(h) => h.includes("kenyamanan")], leftStart + 3);
+  const lInd2 = findColInRange(leftStart, rightStart, [(h) => h.includes("dorongan") || h.includes("keaktifan diskusi")], leftStart + 4);
+  const lInd3 = findColInRange(leftStart, rightStart, [(h) => h.includes("kesesuaian") || h.includes("kompetensi mentor")], leftStart + 5);
+  const lInd4 = findColInRange(leftStart, rightStart, [(h) => h.includes("manfaat") || h.includes("wawasan")], leftStart + 6);
+  const lInd5 = findColInRange(leftStart, rightStart, [(h) => h.includes("responsivitas")], leftStart + 7);
+  const lSkor = findColInRange(leftStart, rightStart, [(h) => h.includes("skor keseluruhan") || h === "skor"], leftStart + 8);
+
+  const rMentor = rightStart;
+  const rKelas = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("kelas pembinaan") || h === "kelas"], rightStart + 1);
+  const rProg = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("jenis program") || h === "program"], rightStart + 2);
+  const rFasil = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h === "fasil" || h.includes("nama fasil")], rightStart + 3);
+  const rF1 = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("komitmen") || h.includes("kesiapan")], rightStart + 5);
+  const rF2 = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("memfasilitasi") || h.includes("diskusi")], rightStart + 6);
+  const rF3 = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("membangun hubungan") || h.includes("hubungan")], rightStart + 7);
+  const rF4 = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("relevansi") || h.includes("arahan")], rightStart + 8);
+  const rBerita = findColInRange(rightStart, thirdStart > 0 ? thirdStart : normHeader.length, [(h) => h.includes("berita acara")], rightStart + 9);
+
+  const extraKelas = thirdStart >= 0 ? findColInRange(thirdStart, normHeader.length, [(h) => h.includes("kelas pembinaan")], -1) : -1;
+
+  const cell = (row, idx) => (idx >= 0 && row[idx] !== undefined && row[idx] !== null ? String(row[idx]).trim() : "");
+
+  const records = [];
+  for (let rIdx = headerRowIdx + 1; rIdx < matrix.length; rIdx++) {
+    const row = matrix[rIdx] || [];
+    const mLeft = cell(row, lMentor);
+    const mRight = cell(row, rMentor);
+    const mentorName = mLeft || mRight;
+    if (!mentorName) continue;
+
+    const program = cell(row, lProg) || cell(row, rProg) || resolveRowProgram({}, mentorName);
+    const kelompok = cell(row, lGrp);
+    const kelas = cell(row, rKelas) || cell(row, extraKelas);
+    const fasilName = cell(row, rFasil);
+
+    const m1 = parsePercentScore(cell(row, lInd1));
+    const m2 = parsePercentScore(cell(row, lInd2));
+    const m3 = parsePercentScore(cell(row, lInd3));
+    const m4 = parsePercentScore(cell(row, lInd4));
+    const m5 = parsePercentScore(cell(row, lInd5));
+    const awardeeSkorRaw = parsePercentScore(cell(row, lSkor));
+
+    const indVals = [m1, m2, m3, m4, m5].filter((v) => v !== null);
+    const awardeeScore = awardeeSkorRaw !== null
+      ? awardeeSkorRaw
+      : (indVals.length ? Number((indVals.reduce((a, b) => a + b, 0) / indVals.length).toFixed(1)) : null);
+
+    const f1 = parsePercentScore(cell(row, rF1));
+    const f2 = parsePercentScore(cell(row, rF2));
+    const f3 = parsePercentScore(cell(row, rF3));
+    const f4 = parsePercentScore(cell(row, rF4));
+    const fIndVals = [f1, f2, f3, f4].filter((v) => v !== null);
+    const fasilScore = fIndVals.length
+      ? Number((fIndVals.reduce((a, b) => a + b, 0) / fIndVals.length).toFixed(1))
+      : null;
+
+    const beritaAcara = cell(row, rBerita);
+
+    records.push({
+      mentorName,
+      program,
+      kelompok,
+      kelas,
+      fasilName,
+      m1, m2, m3, m4, m5,
+      awardeeScore,
+      f1, f2, f3, f4,
+      fasilScore,
+      beritaAcara
+    });
+  }
+
+  return records;
+}
+
+function populateMentorFilters(resetMentor = false) {
+  const progSel = document.getElementById("mentorProgramFilter");
+  const grpSel = document.getElementById("mentorGroupFilter");
+  const clsSel = document.getElementById("mentorClassFilter");
+  const mntSel = document.getElementById("mentorNameFilter");
+
+  const curProg = progSel.value;
+  const curGrp = grpSel.value;
+  const curCls = clsSel.value;
+  const curMnt = resetMentor ? "ALL" : mntSel.value;
+
+  const parsedRekap = parseRekapMatrix(state.rekapRawMatrix);
+  const progValues = ["Prestasi", "Inspirasi"];
+  const groups = [];
+  const classes = [];
+  const mentors = [];
+
+  parsedRekap.forEach((rec) => {
+    progValues.push(rec.program);
+    if (rec.mentorName) mentors.push(rec.mentorName);
+    if (rec.kelas) classes.push(rec.kelas);
+    if (rec.kelompok) groups.push(rec.kelompok);
+  });
+
+  [...state.mentoringRows, ...state.beritaAcaraRows, ...state.trainingRows].forEach((r) => {
+    const mName = getField(r, ["Nama Mentor", "Mentor"]);
+    progValues.push(resolveRowProgram(r, mName));
+    if (mName) mentors.push(mName);
+    const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
+    if (c) classes.push(c);
+    const g = getField(r, ["Kelompok", "Kelompok berapa?"]);
+    if (g) groups.push(g);
+  });
+
+  fillSelectOptions(progSel, "Semua Program", progValues, curProg);
+
+  const activeProg = progSel.value;
+  const fGroups = [];
+  const fClasses = [];
+  const fMentors = [];
+
+  parsedRekap.forEach((rec) => {
+    if (activeProg !== "ALL" && rec.program.toLowerCase() !== activeProg.toLowerCase()) return;
+    if (rec.mentorName) fMentors.push(rec.mentorName);
+    if (rec.kelas) fClasses.push(rec.kelas);
+    if (rec.kelompok) fGroups.push(rec.kelompok);
+  });
+
+  [...state.mentoringRows, ...state.beritaAcaraRows, ...state.trainingRows].forEach((r) => {
+    const mName = getField(r, ["Nama Mentor", "Mentor"]);
+    const p = resolveRowProgram(r, mName);
+    if (activeProg !== "ALL" && p.toLowerCase() !== activeProg.toLowerCase()) return;
+    if (mName) fMentors.push(mName);
+    const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
+    if (c) fClasses.push(c);
+    const g = getField(r, ["Kelompok", "Kelompok berapa?"]);
+    if (g) fGroups.push(g);
+  });
+
+  fillSelectOptions(grpSel, "Semua Kelompok", fGroups.length ? fGroups : groups, curGrp);
+  fillSelectOptions(clsSel, "Semua Kelas", fClasses.length ? fClasses : classes, curCls);
+  fillSelectOptions(mntSel, "Semua Mentor", fMentors.length ? fMentors : mentors, curMnt);
+}
+
+function renderMentorPage() {
+  populateMentorFilters(false);
+
+  const selProg = document.getElementById("mentorProgramFilter").value;
+  const selGrp = document.getElementById("mentorGroupFilter").value;
+  const selCls = document.getElementById("mentorClassFilter").value;
+  const selMnt = document.getElementById("mentorNameFilter").value;
+
+  const parsedRekap = parseRekapMatrix(state.rekapRawMatrix);
+
+  const filteredRekap = parsedRekap.filter((rec) => {
+    if (selProg !== "ALL" && rec.program.toLowerCase() !== selProg.toLowerCase()) return false;
+    if (selGrp !== "ALL" && rec.kelompok && rec.kelompok !== selGrp) return false;
+    if (selCls !== "ALL" && rec.kelas && rec.kelas !== selCls) return false;
+    if (selMnt !== "ALL" && rec.mentorName !== selMnt) return false;
+    return true;
+  });
+
+  const filteredMentoring = state.mentoringRows.filter((r) => {
+    const mName = getField(r, ["Nama Mentor", "Mentor"]);
+    const p = resolveRowProgram(r, mName);
+    const g = getField(r, ["Kelompok", "Kelompok berapa?"]);
+    const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
+    if (selProg !== "ALL" && p.toLowerCase() !== selProg.toLowerCase()) return false;
+    if (selGrp !== "ALL" && g && g !== selGrp) return false;
+    if (selCls !== "ALL" && c && c !== selCls) return false;
+    if (selMnt !== "ALL" && mName !== selMnt) return false;
+    return true;
+  });
+
+  const filteredTraining = state.trainingRows.filter((r) => {
+    const mName = getField(r, ["Nama Mentor", "Mentor"]);
+    const p = resolveRowProgram(r, mName);
+    const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
+    if (selProg !== "ALL" && p.toLowerCase() !== selProg.toLowerCase()) return false;
+    if (selCls !== "ALL" && c && c !== selCls) return false;
+    if (selMnt !== "ALL" && mName && mName !== selMnt) return false;
+    return true;
+  });
+
+  const avgNum = (arr) => (arr.length ? Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1)) : null);
+  const fmt = (v) => (v !== null ? `${v}%` : "-");
+
+  const awardeeMap = new Map();
+
+  filteredRekap.forEach((rec) => {
+    const hasAnyScore = rec.awardeeScore !== null || [rec.m1, rec.m2, rec.m3, rec.m4, rec.m5].some((x) => x !== null);
+    if (!hasAnyScore) return;
+    if (
+      (rec.awardeeScore === null || rec.awardeeScore <= 0) &&
+      [rec.m1, rec.m2, rec.m3, rec.m4, rec.m5].every((x) => x === null || x <= 0)
+    ) {
+      return;
+    }
+
+    if (!awardeeMap.has(rec.mentorName)) {
+      awardeeMap.set(rec.mentorName, {
+        name: rec.mentorName,
+        program: rec.program,
+        kelompok: new Set(),
+        a1: [], a2: [], a3: [], a4: [], a5: [],
+        scores: []
+      });
+    }
+    const entry = awardeeMap.get(rec.mentorName);
+    if (rec.kelompok) entry.kelompok.add(rec.kelompok);
+    if (rec.m1 !== null) entry.a1.push(rec.m1);
+    if (rec.m2 !== null) entry.a2.push(rec.m2);
+    if (rec.m3 !== null) entry.a3.push(rec.m3);
+    if (rec.m4 !== null) entry.a4.push(rec.m4);
+    if (rec.m5 !== null) entry.a5.push(rec.m5);
+    if (rec.awardeeScore !== null) entry.scores.push(rec.awardeeScore);
+  });
+
+  const awardeeSummary = [...awardeeMap.values()].map((m) => ({
+    ...m,
+    kelompokText: [...m.kelompok].join(", ") || "-",
+    m1: avgNum(m.a1),
+    m2: avgNum(m.a2),
+    m3: avgNum(m.a3),
+    m4: avgNum(m.a4),
+    m5: avgNum(m.a5),
+    pctScore: avgNum(m.scores) ?? 0
+  })).sort((a, b) => b.pctScore - a.pctScore);
+
+  const overallAwardeePct = awardeeSummary.length
+    ? (awardeeSummary.reduce((acc, x) => acc + x.pctScore, 0) / awardeeSummary.length).toFixed(1)
+    : "0.0";
+
+  const fasilRows = [];
+  const fasilScoreList = [];
+  let beritaAcaraFilledCount = 0;
+
+  filteredRekap.forEach((rec) => {
+    const hasFasilScore = rec.fasilScore !== null && rec.fasilScore > 0;
+    const hasFasilInd = [rec.f1, rec.f2, rec.f3, rec.f4].some((x) => x !== null && x > 0);
+    const hasBerita = Boolean(rec.beritaAcara && rec.beritaAcara !== "-");
+
+    if (!hasFasilScore && !hasFasilInd && !hasBerita) return;
+
+    if (hasFasilScore) {
+      fasilScoreList.push(rec.fasilScore);
+    } else if (hasFasilInd) {
+      const calc = avgNum([rec.f1, rec.f2, rec.f3, rec.f4].filter((x) => x !== null));
+      if (calc !== null) fasilScoreList.push(calc);
+    }
+
+    if (hasBerita) beritaAcaraFilledCount++;
+
+    fasilRows.push({
+      mentorName: rec.mentorName,
+      kelas: rec.kelas || "-",
+      program: rec.program || "-",
+      fasilName: rec.fasilName || "-",
+      f1: rec.f1,
+      f2: rec.f2,
+      f3: rec.f3,
+      f4: rec.f4,
+      beritaAcara: rec.beritaAcara || "-"
+    });
+  });
+
+  const overallFasilPct = fasilScoreList.length
+    ? (fasilScoreList.reduce((acc, x) => acc + x, 0) / fasilScoreList.length).toFixed(1)
+    : "0.0";
+
+  document.getElementById("kpiAwardeeMentorScore").textContent = `${overallAwardeePct}%`;
+  document.getElementById("kpiAwardeeMentorSub").textContent = `${awardeeSummary.length} mentor terpantau`;
+  document.getElementById("kpiFasilMentorScore").textContent = `${overallFasilPct}%`;
+  document.getElementById("kpiFasilMentorSub").textContent = `${fasilScoreList.length} rekap fasil`;
+  document.getElementById("kpiMentoringCount").textContent = filteredMentoring.length.toLocaleString("id-ID");
+  document.getElementById("kpiBeritaAcaraCount").textContent = beritaAcaraFilledCount.toLocaleString("id-ID");
+  document.getElementById("kpiBeritaAcaraSub").textContent = `${beritaAcaraFilledCount} berita acara • ${filteredRekap.length} baris rekap`;
+
+  const mBox = document.getElementById("mentorAwardeeBarBox");
+  mBox.style.height = `${Math.max(350, awardeeSummary.length * 32)}px`;
+  renderChart("chartMentorAwardeeScores", {
+    labels: awardeeSummary.map((m) => m.name),
+    horizontal: true,
+    wrapChars: 24,
+    datasets: [{ label: "Skor Awardee (%)", data: awardeeSummary.map((m) => m.pctScore), backgroundColor: "#0d9488" }]
+  });
+
+  const classMap = new Map();
+  filteredRekap.forEach((rec) => {
+    const cls = rec.kelas || "Kelas Pembinaan";
+    const sc = rec.awardeeScore;
+    if (sc === null || sc <= 0) return;
+    if (!classMap.has(cls)) classMap.set(cls, { sum: 0, n: 0 });
+    const c = classMap.get(cls);
+    c.sum += sc;
+    c.n++;
+  });
+
+  const classList = [...classMap.entries()].map(([cls, v]) => ({
+    cls,
+    pct: Number((v.sum / v.n).toFixed(1))
+  }));
+  const cBox = document.getElementById("classAwardeeBarBox");
+  cBox.style.height = `${Math.max(350, classList.length * 52)}px`;
+  renderChart("chartClassAwardeeScores", {
+    labels: classList.map((x) => x.cls),
+    horizontal: true,
+    wrapChars: 24,
+    datasets: [{ label: "Skor Kelas (%)", data: classList.map((x) => x.pct), backgroundColor: "#0284c7" }]
+  });
+
+  const tbody = document.getElementById("mentorAwardeeTableBody");
+  if (!awardeeSummary.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Tidak ada data penilaian awardee sesuai filter.</td></tr>`;
+  } else {
+    tbody.innerHTML = awardeeSummary.map((m) => `
+      <tr>
+        <td><strong>${escapeHtml(m.name)}</strong></td>
+        <td>${escapeHtml(m.program)}</td>
+        <td>${escapeHtml(m.kelompokText)}</td>
+        <td>${fmt(m.m1)}</td>
+        <td>${fmt(m.m2)}</td>
+        <td>${fmt(m.m3)}</td>
+        <td>${fmt(m.m4)}</td>
+        <td>${fmt(m.m5)}</td>
+        <td><span class="badge badge-ok">${m.pctScore}%</span></td>
+      </tr>
+    `).join("");
+  }
+
+  const fasilTbody = document.getElementById("fasilTableBody");
+  if (!fasilRows.length) {
+    fasilTbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Tidak ada data penilaian fasil sesuai filter.</td></tr>`;
+  } else {
+    fasilTbody.innerHTML = fasilRows.map((fr) => `
+      <tr>
+        <td><strong>${escapeHtml(fr.mentorName)}</strong></td>
+        <td>${escapeHtml(fr.kelas)}</td>
+        <td>${escapeHtml(fr.program)}</td>
+        <td>${escapeHtml(fr.fasilName)}</td>
+        <td>${fmt(fr.f1)}</td>
+        <td>${fmt(fr.f2)}</td>
+        <td>${fmt(fr.f3)}</td>
+        <td>${fmt(fr.f4)}</td>
+        <td class="berita-cell">${escapeHtml(fr.beritaAcara)}</td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("kpiTrainingCount").textContent = filteredTraining.length.toLocaleString("id-ID");
+  document.getElementById("kpiRekapFeedbackCount").textContent = filteredRekap.length.toLocaleString("id-ID");
+
+  const trainClassMap = new Map();
+  const t1List = [];
+  const t2List = [];
+  const t3List = [];
+
+  filteredTraining.forEach((r) => {
+    const cls = getField(r, ["Kelas Pembinaan", "Kelas"]) || "Sesi Training";
+    trainClassMap.set(cls, (trainClassMap.get(cls) || 0) + 1);
+
+    const q1 = parseNumericScore(getFieldByPrefix(r, ["1."]));
+    const q2 = parseNumericScore(getFieldByPrefix(r, ["2."]));
+    const q3 = parseNumericScore(getFieldByPrefix(r, ["3."]));
+    if (q1 !== null) t1List.push(q1);
+    if (q2 !== null) t2List.push(q2);
+    if (q3 !== null) t3List.push(q3);
+  });
+
+  const trainEntries = [...trainClassMap.entries()].sort((a, b) => b[1] - a[1]);
+  const tvBox = document.getElementById("trainingVolumeBox");
+  tvBox.style.height = `${Math.max(260, trainEntries.length * 52)}px`;
+  renderChart("chartTrainingVolume", {
+    horizontal: true,
+    wrapChars: 28,
+    labels: trainEntries.map(([c]) => c),
+    datasets: [{ label: "Jumlah Respon", data: trainEntries.map(([, n]) => n), backgroundColor: "#0d9488" }]
+  });
+
+  const avgArr = (arr) => (arr.length ? Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2)) : 0);
+  renderChart("chartTrainingScores", {
+    labels: ["Relevansi Topik", "Kompetensi Pemateri", "Kemudahan Komunikasi"],
+    horizontal: false,
+    wrapChars: 24,
+    datasets: [{ label: "Rata-Rata", data: [avgArr(t1List), avgArr(t2List), avgArr(t3List)], backgroundColor: "#7c3aed" }]
+  });
+}
+
+// --- Monitoring Awardee ---
+function populateMonitoringFilters() {
+  const progSel = document.getElementById("monProgramFilter");
+  const univSel = document.getElementById("monUnivFilter");
+  const grpSel = document.getElementById("monGroupFilter");
+  const clsSel = document.getElementById("monClassFilter");
+
+  const curProg = progSel.value;
+  const curUniv = univSel.value;
+  const curGrp = grpSel.value;
+  const curCls = clsSel.value;
+
+  const programs = state.monitoringRows.map((r) =>
+    getField(r, ["Pilihan Program", "Jenis Program", "Program", "_sourceProgram"])
+  );
+  fillSelectOptions(progSel, "Semua Program", programs, curProg);
+
+  const activeProg = progSel.value;
+  const base = activeProg === "ALL"
+    ? state.monitoringRows
+    : state.monitoringRows.filter((r) =>
+        getField(r, ["Pilihan Program", "Jenis Program", "Program", "_sourceProgram"]) === activeProg
+      );
+
+  fillSelectOptions(univSel, "Semua Universitas", base.map((r) => getField(r, ["Universitas", "Kampus"])), curUniv);
+  fillSelectOptions(grpSel, "Semua Kelompok", base.map((r) => getField(r, ["Kelompok", "Kelompok berapa?"])), curGrp);
+  fillSelectOptions(clsSel, "Semua Kelas", base.map((r) => getField(r, ["Kelas Pembinaan", "Kelas"])), curCls);
+}
+
+function renderMonitoringPage() {
+  populateMonitoringFilters();
+
+  const selProg = document.getElementById("monProgramFilter").value;
+  const selUniv = document.getElementById("monUnivFilter").value;
+  const selGrp = document.getElementById("monGroupFilter").value;
+  const selCls = document.getElementById("monClassFilter").value;
+
+  const filtered = state.monitoringRows.filter((r) => {
+    const p = getField(r, ["Pilihan Program", "Jenis Program", "Program", "_sourceProgram"]);
+    const u = getField(r, ["Universitas", "Kampus"]);
+    const g = getField(r, ["Kelompok", "Kelompok berapa?"]);
+    const c = getField(r, ["Kelas Pembinaan", "Kelas"]);
+    if (selProg !== "ALL" && p !== selProg) return false;
+    if (selUniv !== "ALL" && u !== selUniv) return false;
+    if (selGrp !== "ALL" && g !== selGrp) return false;
+    if (selCls !== "ALL" && c !== selCls) return false;
+    return true;
+  });
+
+  const hadirVals = [];
+  const aktifVals = [];
+  const tugasVals = [];
+  const skorVals = [];
+
+  const pesertaMap = new Map();
+  const kampusMap = new Map();
+  const kelasMap = new Map();
+
+  const getPercentFlexible = (row, exactNames, keyword) => {
+    const exactVal = getField(row, exactNames);
+    if (exactVal) return parsePercentScore(exactVal);
+    const key = Object.keys(row || {}).find((k) => {
+      const low = k.trim().toLowerCase();
+      return low.includes(keyword) && !low.includes("total");
+    });
+    return key ? parsePercentScore(row[key]) : null;
+  };
+
+  filtered.forEach((r) => {
+    const nama = getField(r, ["Nama", "Nama Awardee"]) || "Tanpa Nama";
+    const univ = getField(r, ["Universitas", "Kampus"]) || "Tanpa Kampus";
+    const cls = getField(r, ["Kelas Pembinaan", "Kelas"]) || "Tanpa Kelas";
+
+    const hRaw = getPercentFlexible(r, ["kehadiran (50%)", "kehadiran (60%)", "%kehadiran", "% kehadiran", "kehadiran (%)", "% hadir"], "kehadiran");
+    const tRaw = getPercentFlexible(r, ["penugasan (30%)", "%penugasan", "% penugasan", "penugasan (%)", "% penugasan"], "penugasan");
+    const aRaw = getPercentFlexible(r, ["keaktifan (20%)", "%keaktifan", "% keaktifan", "keaktifan (%)", "% keaktifan"], "keaktifan");
+    const sRaw = parsePercentScore(getField(r, ["Skor (%)", "Skor"]));
+
+    const h = hRaw !== null && hRaw <= 100 ? hRaw : null;
+    const t = tRaw !== null && tRaw <= 100 ? tRaw : null;
+    const a = aRaw !== null && aRaw <= 100 ? aRaw : null;
+
+    if (h !== null) hadirVals.push(h);
+    if (a !== null) aktifVals.push(a);
+    if (t !== null) tugasVals.push(t);
+
+    const calcSkor = sRaw !== null
+      ? sRaw
+      : (h !== null || t !== null || a !== null)
+        ? Number((((h ?? 0) * 0.6) + ((t ?? 0) * 0.3) + ((a ?? 0) * 0.1)).toFixed(1))
+        : null;
+
+    if (calcSkor !== null) {
+      skorVals.push(calcSkor);
+      if (!pesertaMap.has(nama)) pesertaMap.set(nama, { nama, univ, sum: 0, n: 0 });
+      const pm = pesertaMap.get(nama);
+      pm.sum += calcSkor;
+      pm.n++;
+
+      if (!kampusMap.has(univ)) kampusMap.set(univ, { univ, sum: 0, n: 0 });
+      const km = kampusMap.get(univ);
+      km.sum += calcSkor;
+      km.n++;
+    }
+
+    if (!kelasMap.has(cls)) {
+      kelasMap.set(cls, { hSum: 0, hN: 0, aSum: 0, aN: 0, tSum: 0, tN: 0 });
+    }
+    const cm = kelasMap.get(cls);
+    if (h !== null) { cm.hSum += h; cm.hN++; }
+    if (a !== null) { cm.aSum += a; cm.aN++; }
+    if (t !== null) { cm.tSum += t; cm.tN++; }
+  });
+
+  const avgOf = (arr) => (arr.length ? `${(arr.reduce((x, y) => x + y, 0) / arr.length).toFixed(1)}%` : "0%");
+
+  document.getElementById("kpiMonHadir").textContent = avgOf(hadirVals);
+  document.getElementById("kpiMonKeaktifan").textContent = avgOf(aktifVals);
+  document.getElementById("kpiMonPenugasan").textContent = avgOf(tugasVals);
+  document.getElementById("kpiMonSkor").textContent = avgOf(skorVals);
+  document.getElementById("kpiMonBarisSub").textContent = `${filtered.length.toLocaleString("id-ID")} baris data`;
+
+  const kelasEntries = [...kelasMap.entries()];
+  const monCurveBox = document.getElementById("monCurveBox");
+  monCurveBox.style.height = `${Math.max(340, kelasEntries.length * 52)}px`;
+
+  renderChart("chartMonKurva", {
+    type: "bar",
+    horizontal: true,
+    wrapChars: 28,
+    labels: kelasEntries.map(([c]) => c),
+    datasets: [
+      {
+        label: "% Hadir",
+        data: kelasEntries.map(([, v]) => (v.hN ? Number((v.hSum / v.hN).toFixed(1)) : 0)),
+        backgroundColor: "#a3b18a"
+      },
+      {
+        label: "% Keaktifan",
+        data: kelasEntries.map(([, v]) => (v.aN ? Number((v.aSum / v.aN).toFixed(1)) : 0)),
+        backgroundColor: "#0d9488"
+      },
+      {
+        label: "% Penugasan",
+        data: kelasEntries.map(([, v]) => (v.tN ? Number((v.tSum / v.tN).toFixed(1)) : 0)),
+        backgroundColor: "#f59e0b"
+      }
+    ]
+  });
+
+  const pesertaRanked = [...pesertaMap.values()]
+    .map((p) => ({ ...p, avg: Number((p.sum / p.n).toFixed(1)) }))
+    .sort((a, b) => b.avg - a.avg);
+
+  const renderPesertaRows = (list) => list.length
+    ? list.map((p, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${escapeHtml(p.nama)}</strong></td>
+          <td>${escapeHtml(p.univ)}</td>
+          <td>${p.avg}%</td>
+        </tr>
+      `).join("")
+    : `<tr><td colspan="4" class="empty-cell">Tidak ada data</td></tr>`;
+
+  document.getElementById("topPesertaAktifBody").innerHTML = renderPesertaRows(pesertaRanked.slice(0, 10));
+  document.getElementById("topPesertaKurangBody").innerHTML = renderPesertaRows(
+    pesertaRanked.slice().reverse().slice(0, 10)
+  );
+
+  const kampusRanked = [...kampusMap.values()]
+    .map((k) => ({ ...k, avg: Number((k.sum / k.n).toFixed(1)) }))
+    .sort((a, b) => b.avg - a.avg);
+
+  const renderKampusRows = (list) => list.length
+    ? list.map((k, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${escapeHtml(k.univ)}</strong></td>
+          <td>${k.avg}%</td>
+        </tr>
+      `).join("")
+    : `<tr><td colspan="3" class="empty-cell">Tidak ada data</td></tr>`;
+
+  document.getElementById("topKampusAktifBody").innerHTML = renderKampusRows(kampusRanked.slice(0, 5));
+  document.getElementById("topKampusKurangBody").innerHTML = renderKampusRows(
+    kampusRanked.slice().reverse().slice(0, 5)
+  );
+}
+
+// --- Calendar, Link Zoom & Deteksi Bentrok / Jeda < 3 Jam ---
+const BULAN_ID = {
+  januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
+  juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, desember: 11
+};
+
+function isValidCalendarRow(row) {
+  if (!row || typeof row !== "object") return false;
+  const tanggal = getField(row, ["Tanggal", "Date"]);
+  const tema = getField(row, ["Tema Kelas", "Judul", "Topik", "Kegiatan"]);
+  const program = getField(row, ["Program", "Jenis Program"]);
+  const jenis = getField(row, ["Jenis Sesi", "Jenis"]);
+  const kelompok = getField(row, ["Kelompok", "Group"]);
+  const jamMulai = getField(row, ["Jam Mulai", "Jam Selesai", "Jam"]);
+
+  // Abaikan baris kosong yang hanya terisi nilai default dropdown (seperti "Tidak")
+  return Boolean(tanggal && (tema || program || jenis || kelompok || jamMulai));
+}
+
+function resolveZoomLink(row) {
+  const rawZoom = getField(row, ["Link Zoom", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
+  const explicitUrl = getField(row, ["URL Zoom", "Link Zoom", "Zoom Link"]);
+
+  if (explicitUrl && /^https?:\/\//i.test(explicitUrl)) {
+    return { text: rawZoom || "Buka Link Zoom", url: explicitUrl };
+  }
+
+  if (/^https?:\/\//i.test(rawZoom)) {
+    return { text: "Buka Link Zoom", url: rawZoom };
+  }
+
+  const mappedUrl = ZOOM_LINKS[rawZoom.toLowerCase()];
+  if (mappedUrl) {
+    return { text: rawZoom, url: mappedUrl };
+  }
+
+  return { text: rawZoom || "-", url: "" };
+}
+
+function parseDateKey(rawDate) {
+  if (!rawDate) return null;
+  const s = String(rawDate).trim();
+
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]) - 1;
+    const d = Number(isoMatch[3]);
+    return {
+      key: `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      monthKey: `${y}-${String(m + 1).padStart(2, "0")}`,
+      label: s
+    };
+  }
+
+  const indoMatch = s.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+  if (indoMatch) {
+    const d = Number(indoMatch[1]);
+    const mIdx = BULAN_ID[indoMatch[2].toLowerCase()];
+    const y = Number(indoMatch[3]);
+    if (mIdx !== undefined) {
+      return {
+        key: `${y}-${String(mIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        monthKey: `${y}-${String(mIdx + 1).padStart(2, "0")}`,
+        label: s
+      };
+    }
+  }
+
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = parsed.getMonth();
+    const d = parsed.getDate();
+    return {
+      key: `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      monthKey: `${y}-${String(m + 1).padStart(2, "0")}`,
+      label: s
+    };
+  }
+  return { key: s, monthKey: "", label: s };
+}
+
+function parseTimeToMinutes(rawTime) {
+  if (!rawTime) return null;
+  const s = String(rawTime).trim();
+
+  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = Number(ampm[1]) % 12;
+    const min = Number(ampm[2]);
+    if (ampm[4].toUpperCase() === "PM") h += 12;
+    return h * 60 + min;
+  }
+
+  const h24 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (h24) {
+    return Number(h24[1]) * 60 + Number(h24[2]);
+  }
+  return null;
+}
+
+function detectConflicts(rows) {
+  const validRows = (rows || []).filter(isValidCalendarRow);
+
+  const enriched = validRows.map((row, idx) => {
+    const dateInfo = parseDateKey(getField(row, ["Tanggal"]));
+    const startMin = parseTimeToMinutes(getField(row, ["Jam Mulai"]));
+    const endMin = parseTimeToMinutes(getField(row, ["Jam Selesai"]));
+    return {
+      idx,
+      row,
+      program: getField(row, ["Program", "Jenis Program", "_sourceProgram"]),
+      jenisSesi: getField(row, ["Jenis Sesi"]),
+      tema: getField(row, ["Tema Kelas"]),
+      kelompok: getField(row, ["Kelompok"]),
+      tanggalRaw: getField(row, ["Tanggal"]),
+      jamMulaiRaw: getField(row, ["Jam Mulai"]),
+      jamSelesaiRaw: getField(row, ["Jam Selesai"]),
+      butuhZoomAlt: getField(row, ["Butuh Zoom Alternatif", "Butuh Zoom"]),
+      zoomInfo: resolveZoomLink(row),
+      status: getField(row, ["Status"]),
+      dateKey: dateInfo ? dateInfo.key : "",
+      monthKey: dateInfo ? dateInfo.monthKey : "",
+      startMin,
+      endMin,
+      conflicts: []
+    };
+  });
+
+  // Kelompokkan per tanggal agar pengecekan beririsan atau jeda < 3 jam (180 menit) akurat secara kronologis
+  const byDate = new Map();
+  enriched.forEach((item) => {
+    if (!item.dateKey || item.startMin === null || item.endMin === null) return;
+    if (!byDate.has(item.dateKey)) byDate.set(item.dateKey, []);
+    byDate.get(item.dateKey).push(item);
+  });
+
+  byDate.forEach((dayItems) => {
+    const sorted = [...dayItems].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+
+    for (let i = 0; i < sorted.length; i++) {
+      for (let j = i + 1; j < sorted.length; j++) {
+        const a = sorted[i];
+        const b = sorted[j];
+
+        const overlaps = a.startMin < b.endMin && a.endMin > b.startMin;
+        const gapMinutes = b.startMin - a.endMin;
+        const isTooClose = gapMinutes < MIN_GAP_MINUTES;
+
+        if (!overlaps && !isTooClose) continue;
+
+        const sameProgram = a.program && b.program && a.program.toLowerCase() === b.program.toLowerCase();
+        const type = sameProgram ? "internal" : "cross";
+        const kind = overlaps ? "overlap" : "tight_gap";
+
+        a.conflicts.push({ type, kind, gapMinutes, other: b });
+        b.conflicts.push({ type, kind, gapMinutes, other: a });
+      }
+    }
+  });
+
+  return enriched;
+}
+
+function populateCalendarFilters(enriched) {
+  const progSelect = document.getElementById("calendarProgramFilter");
+  const monthSelect = document.getElementById("calendarMonthFilter");
+  const grpSelect = document.getElementById("calendarGroupFilter");
+
+  const curProg = progSelect.value;
+  const curMonth = monthSelect.value;
+  const curGrp = grpSelect.value;
+
+  fillSelectOptions(progSelect, "Semua Program", enriched.map((x) => x.program), curProg);
+  fillSelectOptions(monthSelect, "Semua Bulan", enriched.map((x) => x.monthKey), curMonth);
+
+  const groups = enriched.map((x) => x.kelompok);
+  const hasGroup = groups.some(Boolean);
+  setFilterVisibility("calendarGroupFilterWrap", hasGroup);
+  if (hasGroup) {
+    fillSelectOptions(grpSelect, "Semua Kelompok", groups, curGrp);
+  }
+}
+
+function renderMiniCalendarGrid(filtered) {
+  const gridEl = document.getElementById("miniCalendarGrid");
+  if (!gridEl) return;
+
+  const validDates = filtered.map((x) => x.dateKey).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  if (!validDates.length) {
+    gridEl.innerHTML = `<div class="empty-note" style="grid-column: 1 / -1;">Belum ada tanggal valid untuk ditampilkan di kalender.</div>`;
+    return;
+  }
+
+  const selMonth = document.getElementById("calendarMonthFilter").value;
+  const targetYM = selMonth !== "ALL" && /^\d{4}-\d{2}$/.test(selMonth)
+    ? selMonth
+    : validDates[validDates.length - 1].slice(0, 7);
+
+  const [yearStr, monthStr] = targetYM.split("-");
+  const year = Number(yearStr);
+  const monthIdx = Number(monthStr) - 1;
+  const firstDayOfWeek = new Date(year, monthIdx, 1).getDay();
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+
+  const byDay = new Map();
+  filtered.forEach((item) => {
+    if (!item.dateKey.startsWith(`${targetYM}-`)) return;
+    const d = Number(item.dateKey.slice(8, 10));
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(item);
+  });
+
+  const cells = [];
+  for (let i = 0; i < firstDayOfWeek; i++) {
+    cells.push(`<div class="cal-day empty"></div>`);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const items = byDay.get(day) || [];
+    const hasInternal = items.some((it) => it.conflicts.some((c) => c.type === "internal"));
+    const hasCross = items.some((it) => it.conflicts.some((c) => c.type === "cross"));
+
+    let pillsHtml = "";
+    if (items.length) {
+      const trainingCount = items.filter((it) => it.jenisSesi.toLowerCase().includes("training")).length;
+      const mentoringCount = items.length - trainingCount;
+      if (trainingCount) pillsHtml += `<div class="cal-pill normal">Training (${trainingCount})</div>`;
+      if (mentoringCount) pillsHtml += `<div class="cal-pill normal">Mentoring (${mentoringCount})</div>`;
+      if (hasInternal) pillsHtml += `<div class="cal-pill internal">Bentrok / &lt;3j!</div>`;
+      else if (hasCross) pillsHtml += `<div class="cal-pill cross">Irisan / &lt;3j</div>`;
+    }
+
+    cells.push(`
+      <div class="cal-day ${hasInternal ? "has-internal" : ""}">
+        <div class="cal-day-num">${day}</div>
+        ${pillsHtml}
+      </div>
+    `);
+  }
+
+  gridEl.innerHTML = cells.join("");
+}
+
+function renderCalendarPage() {
+  const enriched = detectConflicts(state.calendarRows);
+  populateCalendarFilters(enriched);
+
+  const selProg = document.getElementById("calendarProgramFilter").value;
+  const selMonth = document.getElementById("calendarMonthFilter").value;
+  const selGrp = document.getElementById("calendarGroupFilter").value;
+
+  const filtered = enriched.filter((item) => {
+    const matchProg = selProg === "ALL" || item.program === selProg;
+    const matchMonth = selMonth === "ALL" || item.monthKey === selMonth;
+    const matchGrp = selGrp === "ALL" || item.kelompok === selGrp;
+    return matchProg && matchMonth && matchGrp;
+  });
+
+  renderMiniCalendarGrid(filtered);
+
+  const seenPairs = new Set();
+  const conflictSummaries = [];
+
+  filtered.forEach((item) => {
+    item.conflicts.forEach((c) => {
+      const pairKey = [item.idx, c.other.idx].sort().join("-") + "-" + c.type + "-" + c.kind;
+      if (seenPairs.has(pairKey)) return;
+      seenPairs.add(pairKey);
+      conflictSummaries.push({
+        type: c.type,
+        kind: c.kind,
+        gapMinutes: c.gapMinutes,
+        a: item,
+        b: c.other
+      });
+    });
+  });
+
+  const conflictListEl = document.getElementById("conflictList");
+  if (!filtered.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada jadwal yang cocok dengan filter.</div>`;
+  } else if (!conflictSummaries.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada irisan jadwal atau jeda &lt; 3 jam terdeteksi pada filter ini.</div>`;
+  } else {
+    conflictListEl.innerHTML = conflictSummaries.map((cs) => {
+      const statusLabel = cs.kind === "overlap"
+        ? "BENTROK WAKTU"
+        : `JEDA MEPET (${cs.gapMinutes} menit / &lt; 3 jam)`;
+      const scopeLabel = cs.type === "internal"
+        ? "Program Sama — Wajib Cek Zoom / Zoom Alternatif"
+        : "Antar-Program — Info";
+
+      return `
+        <div class="conflict-item ${cs.type}">
+          <strong>${statusLabel} — ${escapeHtml(scopeLabel)}</strong> (${escapeHtml(cs.a.tanggalRaw)})<br/>
+          1) [${escapeHtml(cs.a.program || "-")}] ${escapeHtml(cs.a.kelompok || "-")} (${escapeHtml(cs.a.jamMulaiRaw)} - ${escapeHtml(cs.a.jamSelesaiRaw)}) — Zoom: ${escapeHtml(cs.a.zoomInfo.text)}<br/>
+          2) [${escapeHtml(cs.b.program || "-")}] ${escapeHtml(cs.b.kelompok || "-")} (${escapeHtml(cs.b.jamMulaiRaw)} - ${escapeHtml(cs.b.jamSelesaiRaw)}) — Zoom: ${escapeHtml(cs.b.zoomInfo.text)}
+        </div>
+      `;
+    }).join("");
+  }
+
+  const tbody = document.getElementById("calendarTableBody");
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">Tidak ada data jadwal.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((item) => {
+    const hasOverlap = item.conflicts.some((c) => c.kind === "overlap");
+    const hasTightGap = item.conflicts.some((c) => c.kind === "tight_gap");
+    const hasInternal = item.conflicts.some((c) => c.type === "internal");
+    const hasCross = item.conflicts.some((c) => c.type === "cross");
+
+    let conflictBadge = `<span class="badge badge-ok">Aman</span>`;
+    if (hasOverlap) {
+      conflictBadge = `<span class="badge badge-warn">${hasInternal ? "Bentrok Internal" : "Bentrok Waktu"}</span>`;
+    } else if (hasTightGap) {
+      conflictBadge = `<span class="badge badge-caution">${hasInternal ? "Bentrok (&lt;3 Jam)" : "Jeda &lt;3 Jam"}</span>`;
+    } else if (hasCross) {
+      conflictBadge = `<span class="badge badge-info">Irisan Beda Program</span>`;
+    }
+
+    const zoomAltBadge = item.butuhZoomAlt.toLowerCase() === "ya"
+      ? `<span class="badge badge-warn">Ya</span>`
+      : `<span class="badge badge-ok">${escapeHtml(item.butuhZoomAlt || "Tidak")}</span>`;
+
+    const zoomLinkHtml = item.zoomInfo.url
+      ? `<a href="${escapeAttr(item.zoomInfo.url)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(item.zoomInfo.text)} ↗</a>`
+      : escapeHtml(item.zoomInfo.text);
+
+    return `
+      <tr>
+        <td>${escapeHtml(item.tanggalRaw)}</td>
+        <td>${escapeHtml(item.jamMulaiRaw)} - ${escapeHtml(item.jamSelesaiRaw)}</td>
+        <td>${escapeHtml(item.program)}</td>
+        <td>${escapeHtml(item.jenisSesi)}</td>
+        <td>${escapeHtml(item.tema)}</td>
+        <td>${escapeHtml(item.kelompok)}</td>
+        <td>${zoomAltBadge}</td>
+        <td>${zoomLinkHtml}</td>
+        <td>${escapeHtml(item.status)}</td>
+        <td>${conflictBadge}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replaceAll("'", "&#39;");
+}
+
+// --- Load Data dari Banyak Sumber CSV ---
+async function loadAllData() {
+  const statusEl = document.getElementById("syncStatus");
+  const activeSources = DATA_SOURCES.filter((s) => s && s.url && s.url.trim());
+
+  if (!activeSources.length) {
+    statusEl.textContent = "Isi URL CSV di DATA_SOURCES pada app.js lalu klik Muat Ulang Data.";
+    return;
+  }
+
+  statusEl.textContent = `Memuat ${activeSources.length} sumber CSV...`;
+
+  const buckets = {
+    awardee: [],
+    calendar: [],
+    mentoring: [],
+    training: [],
+    fasil: [],
+    rekap_feedback: [],
+    monitoring: []
+  };
+
+  let rekapMatrix = [];
+
+  try {
+    const results = await Promise.all(
+      activeSources.map(async (src) => {
+        if (src.kind === "rekap_feedback") {
+          const matrix = await fetchCsvRaw(src.url.trim());
+          const rows = await fetchCsv(src.url.trim());
+          return { src, rows, matrix };
+        }
+        const rows = await fetchCsv(src.url.trim());
+        return { src, rows, matrix: null };
+      })
+    );
+
+    results.forEach(({ src, rows, matrix }) => {
+      if (src.kind === "rekap_feedback" && matrix) {
+        rekapMatrix = matrix;
+      }
+      if (!buckets[src.kind]) return;
+      const taggedRows = rows.map((r) => ({
+        ...r,
+        _sourceProgram: src.program || ""
+      }));
+      if (src.kind === "calendar") {
+        buckets.calendar.push(...taggedRows.filter(isValidCalendarRow));
+      } else {
+        buckets[src.kind].push(...taggedRows);
+      }
+    });
+
+    state.awardeeRows = buckets.awardee;
+    state.calendarRows = buckets.calendar;
+    state.mentoringRows = buckets.mentoring;
+    state.trainingRows = buckets.training;
+    state.beritaAcaraRows = buckets.fasil;
+    state.rekapFeedbackRows = buckets.rekap_feedback;
+    state.rekapRawMatrix = rekapMatrix;
+    state.monitoringRows = buckets.monitoring;
+
+    populateAwardeeFilters();
+    renderAwardeePage();
+    renderMentorPage();
+    renderMonitoringPage();
+    renderCalendarPage();
+
+    const now = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    statusEl.textContent = `Update ${now}: ${state.awardeeRows.length} awardee, ${state.monitoringRows.length} monitoring, ${state.calendarRows.length} jadwal`;
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "Gagal memuat salah satu CSV. Cek link Publish to web (.csv).";
+  }
+}
+
+loadAllData();
+
+if (AUTO_REFRESH_MINUTES > 0) {
+  setInterval(loadAllData, AUTO_REFRESH_MINUTES * 60 * 1000);
+}
