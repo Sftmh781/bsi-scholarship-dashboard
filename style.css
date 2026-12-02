@@ -10,8 +10,8 @@
   --warn-soft: #fef3c7;
   --danger-bg: #fef2f2;
   --danger-text: #b91c1c;
-  --info-bg: #eff6ff;
-  --info-text: #1d4ed8;
+  --info-bg: #f0fdf4;
+  --info-text: #15803d;
 }
 
 * {
@@ -445,8 +445,8 @@ select {
 }
 
 .cal-pill.cross {
-  background: var(--info-bg);
-  color: var(--info-text);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .conflict-panel {
@@ -481,18 +481,18 @@ select {
 .conflict-item.cross {
   background: var(--info-bg);
   color: var(--info-text);
-  border: 1px solid #bfdbfe;
+  border: 1px solid #bbf7d0;
 }
 
 .zoom-link {
-  color: var(--info-text);
+  color: var(--accent);
   font-weight: 600;
   text-decoration: underline;
   word-break: break-word;
 }
 
 .zoom-link:hover {
-  color: #1e40af;
+  color: #0f766e;
 }
 
 .badge {

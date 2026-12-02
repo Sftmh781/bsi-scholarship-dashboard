@@ -12,7 +12,7 @@ const DATA_SOURCES = [
 
 const AUTO_REFRESH_MINUTES = 0;
 
-// Batas jeda antar sesi di hari yang sama: 3 jam = 180 menit
+// Batas selisih waktu antar sesi dalam satu program: 3 jam = 180 menit (dihitung dari jam mulai)
 const MIN_GAP_MINUTES = 180;
 
 // Pemetaan Link Zoom yang bisa diklik (sesuaikan URL dengan link Zoom kamu)
@@ -1328,10 +1328,10 @@ function renderMonitoringPage() {
   );
 }
 
-// --- Calendar, Link Zoom & Deteksi Bentrok / Jeda < 3 Jam ---
+// --- Calendar, Link Zoom & Deteksi Bentrok ---
 const BULAN_ID = {
   januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
-  juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, desember: 11
+  juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, novemeber: 10, desember: 11
 };
 
 function isValidCalendarRow(row) {
@@ -1343,13 +1343,12 @@ function isValidCalendarRow(row) {
   const kelompok = getField(row, ["Kelompok", "Group"]);
   const jamMulai = getField(row, ["Jam Mulai", "Jam Selesai", "Jam"]);
 
-  // Abaikan baris kosong yang hanya terisi nilai default dropdown (seperti "Tidak")
   return Boolean(tanggal && (tema || program || jenis || kelompok || jamMulai));
 }
 
 function resolveZoomLink(row) {
-  const rawZoom = getField(row, ["Link Zoom", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
-  const explicitUrl = getField(row, ["URL Zoom", "Link Zoom", "Zoom Link"]);
+  const rawZoom = getField(row, ["Link Zoom", "Link ZOOM", "Zoom Link", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
+  const explicitUrl = getField(row, ["URL Zoom", "Link Zoom", "Link ZOOM", "Zoom Link"]);
 
   if (explicitUrl && /^https?:\/\//i.test(explicitUrl)) {
     return { text: rawZoom || "Buka Link Zoom", url: explicitUrl };
@@ -1458,39 +1457,64 @@ function detectConflicts(rows) {
     };
   });
 
-  // Kelompokkan per tanggal agar pengecekan beririsan atau jeda < 3 jam (180 menit) akurat secara kronologis
   const byDate = new Map();
   enriched.forEach((item) => {
-    if (!item.dateKey || item.startMin === null || item.endMin === null) return;
+    if (!item.dateKey) return;
     if (!byDate.has(item.dateKey)) byDate.set(item.dateKey, []);
     byDate.get(item.dateKey).push(item);
   });
 
   byDate.forEach((dayItems) => {
-    const sorted = [...dayItems].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+    // 1. Bentrok HANYA dalam satu program: dihitung dari selisih jam mulai < 180 menit (3 jam)
+    const byProgram = new Map();
+    dayItems.forEach((it) => {
+      if (it.startMin === null) return;
+      const progKey = (it.program || "tanpa-program").toLowerCase();
+      if (!byProgram.has(progKey)) byProgram.set(progKey, []);
+      byProgram.get(progKey).push(it);
+    });
 
-    for (let i = 0; i < sorted.length; i++) {
-      for (let j = i + 1; j < sorted.length; j++) {
-        const a = sorted[i];
-        const b = sorted[j];
+    byProgram.forEach((progItems) => {
+      const sorted = [...progItems].sort(
+        (a, b) => a.startMin - b.startMin || (a.endMin ?? a.startMin) - (b.endMin ?? b.startMin)
+      );
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          const a = sorted[i];
+          const b = sorted[j];
 
-        const overlaps = a.startMin < b.endMin && a.endMin > b.startMin;
-        const gapMinutes = b.startMin - a.endMin;
-        const isTooClose = gapMinutes < MIN_GAP_MINUTES;
+          const diffFromStart = b.startMin - a.startMin;
+          if (diffFromStart < MIN_GAP_MINUTES) {
+            a.conflicts.push({ type: "internal", diffFromStart, other: b });
+            b.conflicts.push({ type: "internal", diffFromStart, other: a });
+          }
+        }
+      }
+    });
 
-        if (!overlaps && !isTooClose) continue;
-
-        const sameProgram = a.program && b.program && a.program.toLowerCase() === b.program.toLowerCase();
-        const type = sameProgram ? "internal" : "cross";
-        const kind = overlaps ? "overlap" : "tight_gap";
-
-        a.conflicts.push({ type, kind, gapMinutes, other: b });
-        b.conflicts.push({ type, kind, gapMinutes, other: a });
+    // 2. Tandai info lintas program jika ada >= 2 program berbeda pada tanggal yang sama
+    const distinctPrograms = [...new Set(dayItems.map((it) => (it.program || "").trim()).filter(Boolean))];
+    if (distinctPrograms.length > 1) {
+      for (let i = 0; i < dayItems.length; i++) {
+        for (let j = i + 1; j < dayItems.length; j++) {
+          const a = dayItems[i];
+          const b = dayItems[j];
+          if ((a.program || "").toLowerCase() !== (b.program || "").toLowerCase()) {
+            a.conflicts.push({ type: "cross", diffFromStart: null, other: b });
+            b.conflicts.push({ type: "cross", diffFromStart: null, other: a });
+          }
+        }
       }
     }
   });
 
   return enriched;
+}
+
+function getActiveConflictMonthKey(selMonth) {
+  if (selMonth && selMonth !== "ALL") return selMonth;
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function populateCalendarFilters(enriched) {
@@ -1559,7 +1583,8 @@ function renderMiniCalendarGrid(filtered) {
   for (let day = 1; day <= daysInMonth; day++) {
     const items = byDay.get(day) || [];
     const hasInternal = items.some((it) => it.conflicts.some((c) => c.type === "internal"));
-    const hasCross = items.some((it) => it.conflicts.some((c) => c.type === "cross"));
+    const distinctProgsOnDay = new Set(items.map((it) => (it.program || "").trim().toLowerCase()).filter(Boolean));
+    const hasCrossDay = distinctProgsOnDay.size > 1;
 
     let pillsHtml = "";
     if (items.length) {
@@ -1567,8 +1592,8 @@ function renderMiniCalendarGrid(filtered) {
       const mentoringCount = items.length - trainingCount;
       if (trainingCount) pillsHtml += `<div class="cal-pill normal">Training (${trainingCount})</div>`;
       if (mentoringCount) pillsHtml += `<div class="cal-pill normal">Mentoring (${mentoringCount})</div>`;
-      if (hasInternal) pillsHtml += `<div class="cal-pill internal">Bentrok / &lt;3j!</div>`;
-      else if (hasCross) pillsHtml += `<div class="cal-pill cross">Irisan / &lt;3j</div>`;
+      if (hasInternal) pillsHtml += `<div class="cal-pill internal">Bentrok (&lt;3j)</div>`;
+      if (hasCrossDay) pillsHtml += `<div class="cal-pill cross">Info Program</div>`;
     }
 
     cells.push(`
@@ -1601,46 +1626,90 @@ function renderCalendarPage() {
 
   renderMiniCalendarGrid(filtered);
 
-  const seenPairs = new Set();
-  const conflictSummaries = [];
+  // Tampilkan peringatan & info lintas program hanya untuk bulan aktif (bulan berjalan jika filter Bulan = ALL)
+  const activeMonthKey = getActiveConflictMonthKey(selMonth);
+  const monthScoped = filtered.filter((item) => item.monthKey === activeMonthKey);
 
-  filtered.forEach((item) => {
-    item.conflicts.forEach((c) => {
-      const pairKey = [item.idx, c.other.idx].sort().join("-") + "-" + c.type + "-" + c.kind;
-      if (seenPairs.has(pairKey)) return;
-      seenPairs.add(pairKey);
-      conflictSummaries.push({
-        type: c.type,
-        kind: c.kind,
-        gapMinutes: c.gapMinutes,
-        a: item,
-        b: c.other
+  // Satukan sesi yang terlibat bentrok per tanggal (jika >2 sesi bentrok di tanggal yang sama, gabung jadi 1 blok per tanggal)
+  const conflictByDate = new Map();
+  const crossByDate = new Map();
+
+  monthScoped.forEach((item) => {
+    const dayKey = item.dateKey || item.tanggalRaw;
+    const internalPartners = item.conflicts
+      .filter((c) => c.type === "internal")
+      .map((c) => c.other);
+
+    if (internalPartners.length) {
+      if (!conflictByDate.has(dayKey)) {
+        conflictByDate.set(dayKey, {
+          tanggalRaw: item.tanggalRaw,
+          sessionsMap: new Map()
+        });
+      }
+      const grp = conflictByDate.get(dayKey);
+      [item, ...internalPartners].forEach((sess) => {
+        if (!grp.sessionsMap.has(sess.idx)) {
+          grp.sessionsMap.set(sess.idx, sess);
+        }
       });
-    });
+    }
+
+    const hasCross = item.conflicts.some((c) => c.type === "cross");
+    if (hasCross) {
+      if (!crossByDate.has(dayKey)) {
+        crossByDate.set(dayKey, {
+          tanggalRaw: item.tanggalRaw,
+          programs: new Set()
+        });
+      }
+      if (item.program) crossByDate.get(dayKey).programs.add(item.program);
+      item.conflicts
+        .filter((c) => c.type === "cross" && c.other && c.other.program)
+        .forEach((c) => crossByDate.get(dayKey).programs.add(c.other.program));
+    }
   });
 
-  const conflictListEl = document.getElementById("conflictList");
-  if (!filtered.length) {
-    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada jadwal yang cocok dengan filter.</div>`;
-  } else if (!conflictSummaries.length) {
-    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada irisan jadwal atau jeda &lt; 3 jam terdeteksi pada filter ini.</div>`;
-  } else {
-    conflictListEl.innerHTML = conflictSummaries.map((cs) => {
-      const statusLabel = cs.kind === "overlap"
-        ? "BENTROK WAKTU"
-        : `JEDA MEPET (${cs.gapMinutes} menit / &lt; 3 jam)`;
-      const scopeLabel = cs.type === "internal"
-        ? "Program Sama — Wajib Cek Zoom / Zoom Alternatif"
-        : "Antar-Program — Info";
+  const blocks = [];
+  [...conflictByDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .forEach(([, data]) => {
+      const sessions = [...data.sessionsMap.values()].sort(
+        (a, b) => (a.startMin ?? 0) - (b.startMin ?? 0)
+      );
+      const linesHtml = sessions
+        .map(
+          (s, idx) =>
+            `${idx + 1}) [${escapeHtml(s.program || "-")}] ${escapeHtml(s.kelompok || "-")} (${escapeHtml(s.jamMulaiRaw)} - ${escapeHtml(s.jamSelesaiRaw)}) — Link Zoom: ${escapeHtml(s.zoomInfo.text)}`
+        )
+        .join("<br/>");
 
-      return `
-        <div class="conflict-item ${cs.type}">
-          <strong>${statusLabel} — ${escapeHtml(scopeLabel)}</strong> (${escapeHtml(cs.a.tanggalRaw)})<br/>
-          1) [${escapeHtml(cs.a.program || "-")}] ${escapeHtml(cs.a.kelompok || "-")} (${escapeHtml(cs.a.jamMulaiRaw)} - ${escapeHtml(cs.a.jamSelesaiRaw)}) — Zoom: ${escapeHtml(cs.a.zoomInfo.text)}<br/>
-          2) [${escapeHtml(cs.b.program || "-")}] ${escapeHtml(cs.b.kelompok || "-")} (${escapeHtml(cs.b.jamMulaiRaw)} - ${escapeHtml(cs.b.jamSelesaiRaw)}) — Zoom: ${escapeHtml(cs.b.zoomInfo.text)}
+      blocks.push(`
+        <div class="conflict-item internal">
+          <strong>BENTROK PROGRAM</strong> — ${escapeHtml(data.tanggalRaw)}<br/>
+          ${linesHtml}
         </div>
-      `;
-    }).join("");
+      `);
+    });
+
+  [...crossByDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .forEach(([, data]) => {
+      const progNames = [...data.programs].join(" & ");
+      blocks.push(`
+        <div class="conflict-item cross">
+          <strong>INFO LINTAS PROGRAM</strong> — ${escapeHtml(data.tanggalRaw)} (Terdapat kegiatan pada program: <strong>${escapeHtml(progNames)}</strong>)
+        </div>
+      `);
+    });
+
+  const conflictListEl = document.getElementById("conflictList");
+  if (!monthScoped.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada jadwal pada bulan ini (${escapeHtml(activeMonthKey)}) untuk filter yang dipilih.</div>`;
+  } else if (!blocks.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada bentrok maupun info lintas program pada bulan ini (${escapeHtml(activeMonthKey)}).</div>`;
+  } else {
+    conflictListEl.innerHTML = blocks.join("");
   }
 
   const tbody = document.getElementById("calendarTableBody");
@@ -1650,19 +1719,11 @@ function renderCalendarPage() {
   }
 
   tbody.innerHTML = filtered.map((item) => {
-    const hasOverlap = item.conflicts.some((c) => c.kind === "overlap");
-    const hasTightGap = item.conflicts.some((c) => c.kind === "tight_gap");
     const hasInternal = item.conflicts.some((c) => c.type === "internal");
-    const hasCross = item.conflicts.some((c) => c.type === "cross");
 
-    let conflictBadge = `<span class="badge badge-ok">Aman</span>`;
-    if (hasOverlap) {
-      conflictBadge = `<span class="badge badge-warn">${hasInternal ? "Bentrok Internal" : "Bentrok Waktu"}</span>`;
-    } else if (hasTightGap) {
-      conflictBadge = `<span class="badge badge-caution">${hasInternal ? "Bentrok (&lt;3 Jam)" : "Jeda &lt;3 Jam"}</span>`;
-    } else if (hasCross) {
-      conflictBadge = `<span class="badge badge-info">Irisan Beda Program</span>`;
-    }
+    const conflictBadge = hasInternal
+      ? `<span class="badge badge-warn">Bentrok</span>`
+      : `<span class="badge badge-ok">Aman</span>`;
 
     const zoomAltBadge = item.butuhZoomAlt.toLowerCase() === "ya"
       ? `<span class="badge badge-warn">Ya</span>`
