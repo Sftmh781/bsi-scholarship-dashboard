@@ -1327,3 +1327,523 @@ function renderMonitoringPage() {
     kampusRanked.slice().reverse().slice(0, 5)
   );
 }
+
+// --- Calendar, Link Zoom & Deteksi Bentrok ---
+const BULAN_ID = {
+  januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
+  juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, novemeber: 10, desember: 11
+};
+
+function isValidCalendarRow(row) {
+  if (!row || typeof row !== "object") return false;
+  const tanggal = getField(row, ["Tanggal", "Date"]);
+  const tema = getField(row, ["Tema Kelas", "Judul", "Topik", "Kegiatan"]);
+  const program = getField(row, ["Program", "Jenis Program"]);
+  const jenis = getSessionTypeValue(row);
+  const kelompok = getField(row, ["Kelompok", "Group"]);
+  const jamMulai = getField(row, ["Jam Mulai", "Jam Selesai", "Jam"]);
+
+  return Boolean(tanggal && (tema || program || jenis || kelompok || jamMulai));
+}
+
+function resolveZoomLink(row) {
+  const rawZoom = getField(row, ["Link Zoom", "Link ZOOM", "Zoom Link", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
+  const explicitUrl = getField(row, ["URL Zoom", "Link Zoom", "Link ZOOM", "Zoom Link"]);
+
+  if (explicitUrl && /^https?:\/\//i.test(explicitUrl)) {
+    return { text: rawZoom || "Buka Link Zoom", url: explicitUrl };
+  }
+
+  if (/^https?:\/\//i.test(rawZoom)) {
+    return { text: "Buka Link Zoom", url: rawZoom };
+  }
+
+  const mappedUrl = ZOOM_LINKS[rawZoom.toLowerCase()];
+  if (mappedUrl) {
+    return { text: rawZoom, url: mappedUrl };
+  }
+
+  return { text: rawZoom || "-", url: "" };
+}
+
+function parseDateKey(rawDate) {
+  if (!rawDate) return null;
+  const s = String(rawDate).trim();
+
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]) - 1;
+    const d = Number(isoMatch[3]);
+    return {
+      key: `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      monthKey: `${y}-${String(m + 1).padStart(2, "0")}`,
+      label: s
+    };
+  }
+
+  const indoMatch = s.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+  if (indoMatch) {
+    const d = Number(indoMatch[1]);
+    const mIdx = BULAN_ID[indoMatch[2].toLowerCase()];
+    const y = Number(indoMatch[3]);
+    if (mIdx !== undefined) {
+      return {
+        key: `${y}-${String(mIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        monthKey: `${y}-${String(mIdx + 1).padStart(2, "0")}`,
+        label: s
+      };
+    }
+  }
+
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = parsed.getMonth();
+    const d = parsed.getDate();
+    return {
+      key: `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      monthKey: `${y}-${String(m + 1).padStart(2, "0")}`,
+      label: s
+    };
+  }
+  return { key: s, monthKey: "", label: s };
+}
+
+function parseTimeToMinutes(rawTime) {
+  if (!rawTime) return null;
+  const s = String(rawTime).trim();
+
+  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = Number(ampm[1]) % 12;
+    const min = Number(ampm[2]);
+    if (ampm[4].toUpperCase() === "PM") h += 12;
+    return h * 60 + min;
+  }
+
+  const h24 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (h24) {
+    return Number(h24[1]) * 60 + Number(h24[2]);
+  }
+  return null;
+}
+
+function detectConflicts(rows) {
+  const validRows = (rows || []).filter(isValidCalendarRow);
+
+  const enriched = validRows.map((row, idx) => {
+    const dateInfo = parseDateKey(getField(row, ["Tanggal"]));
+    const startMin = parseTimeToMinutes(getField(row, ["Jam Mulai"]));
+    const endMin = parseTimeToMinutes(getField(row, ["Jam Selesai"]));
+    return {
+      idx,
+      row,
+      program: getField(row, ["Program", "Jenis Program", "_sourceProgram"]),
+      jenisSesi: getSessionTypeValue(row),
+      tema: getField(row, ["Tema Kelas"]),
+      kelompok: getField(row, ["Kelompok"]),
+      tanggalRaw: getField(row, ["Tanggal"]),
+      jamMulaiRaw: getField(row, ["Jam Mulai"]),
+      jamSelesaiRaw: getField(row, ["Jam Selesai"]),
+      butuhZoomAlt: getField(row, ["Butuh Zoom Alternatif", "Butuh Zoom"]),
+      zoomInfo: resolveZoomLink(row),
+      status: getField(row, ["Status"]),
+      dateKey: dateInfo ? dateInfo.key : "",
+      monthKey: dateInfo ? dateInfo.monthKey : "",
+      startMin,
+      endMin,
+      conflicts: []
+    };
+  });
+
+  const byDate = new Map();
+  enriched.forEach((item) => {
+    if (!item.dateKey) return;
+    if (!byDate.has(item.dateKey)) byDate.set(item.dateKey, []);
+    byDate.get(item.dateKey).push(item);
+  });
+
+  byDate.forEach((dayItems) => {
+    // 1. Bentrok HANYA dalam satu program: dihitung dari selisih jam mulai < 180 menit (3 jam)
+    const byProgram = new Map();
+    dayItems.forEach((it) => {
+      if (it.startMin === null) return;
+      const progKey = (it.program || "tanpa-program").toLowerCase();
+      if (!byProgram.has(progKey)) byProgram.set(progKey, []);
+      byProgram.get(progKey).push(it);
+    });
+
+    byProgram.forEach((progItems) => {
+      const sorted = [...progItems].sort(
+        (a, b) => a.startMin - b.startMin || (a.endMin ?? a.startMin) - (b.endMin ?? b.startMin)
+      );
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          const a = sorted[i];
+          const b = sorted[j];
+
+          const diffFromStart = b.startMin - a.startMin;
+          if (diffFromStart < MIN_GAP_MINUTES) {
+            a.conflicts.push({ type: "internal", diffFromStart, other: b });
+            b.conflicts.push({ type: "internal", diffFromStart, other: a });
+          }
+        }
+      }
+    });
+
+    // 2. Tandai info lintas program jika ada >= 2 program berbeda pada tanggal yang sama
+    const distinctPrograms = [...new Set(dayItems.map((it) => (it.program || "").trim()).filter(Boolean))];
+    if (distinctPrograms.length > 1) {
+      for (let i = 0; i < dayItems.length; i++) {
+        for (let j = i + 1; j < dayItems.length; j++) {
+          const a = dayItems[i];
+          const b = dayItems[j];
+          if ((a.program || "").toLowerCase() !== (b.program || "").toLowerCase()) {
+            a.conflicts.push({ type: "cross", diffFromStart: null, other: b });
+            b.conflicts.push({ type: "cross", diffFromStart: null, other: a });
+          }
+        }
+      }
+    }
+  });
+
+  return enriched;
+}
+
+function getActiveConflictMonthKey(selMonth) {
+  if (selMonth && selMonth !== "ALL") return selMonth;
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function populateCalendarFilters(enriched) {
+  const progSelect = document.getElementById("calendarProgramFilter");
+  const sesSelect = document.getElementById("calendarSessionFilter");
+  const monthSelect = document.getElementById("calendarMonthFilter");
+  const grpSelect = document.getElementById("calendarGroupFilter");
+
+  const curProg = progSelect.value;
+  const curSes = sesSelect.value;
+  const curMonth = monthSelect.value;
+  const curGrp = grpSelect.value;
+
+  fillSelectOptions(progSelect, "Semua Program", enriched.map((x) => x.program), curProg);
+
+  const activeProg = progSelect.value;
+  const progScoped = activeProg === "ALL"
+    ? enriched
+    : enriched.filter((x) => x.program === activeProg);
+
+  fillSelectOptions(sesSelect, "Semua Jenis Sesi", progScoped.map((x) => x.jenisSesi), curSes);
+  fillSelectOptions(monthSelect, "Semua Bulan", progScoped.map((x) => x.monthKey), curMonth);
+
+  const groups = progScoped.map((x) => x.kelompok);
+  const hasGroup = groups.some(Boolean);
+  setFilterVisibility("calendarGroupFilterWrap", hasGroup);
+  if (hasGroup) {
+    fillSelectOptions(grpSelect, "Semua Kelompok", groups, curGrp);
+  }
+}
+
+function renderMiniCalendarGrid(filtered) {
+  const gridEl = document.getElementById("miniCalendarGrid");
+  if (!gridEl) return;
+
+  const validDates = filtered.map((x) => x.dateKey).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  if (!validDates.length) {
+    gridEl.innerHTML = `<div class="empty-note" style="grid-column: 1 / -1;">Belum ada tanggal valid untuk ditampilkan di kalender.</div>`;
+    return;
+  }
+
+  const selMonth = document.getElementById("calendarMonthFilter").value;
+  const targetYM = selMonth !== "ALL" && /^\d{4}-\d{2}$/.test(selMonth)
+    ? selMonth
+    : validDates[validDates.length - 1].slice(0, 7);
+
+  const [yearStr, monthStr] = targetYM.split("-");
+  const year = Number(yearStr);
+  const monthIdx = Number(monthStr) - 1;
+  const firstDayOfWeek = new Date(year, monthIdx, 1).getDay();
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+
+  const byDay = new Map();
+  filtered.forEach((item) => {
+    if (!item.dateKey.startsWith(`${targetYM}-`)) return;
+    const d = Number(item.dateKey.slice(8, 10));
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(item);
+  });
+
+  const cells = [];
+  for (let i = 0; i < firstDayOfWeek; i++) {
+    cells.push(`<div class="cal-day empty"></div>`);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const items = byDay.get(day) || [];
+    const hasInternal = items.some((it) => it.conflicts.some((c) => c.type === "internal"));
+    const distinctProgsOnDay = new Set(items.map((it) => (it.program || "").trim().toLowerCase()).filter(Boolean));
+    const hasCrossDay = distinctProgsOnDay.size > 1;
+
+    let pillsHtml = "";
+    if (items.length) {
+      const trainingCount = items.filter((it) => it.jenisSesi.toLowerCase().includes("training")).length;
+      const mentoringCount = items.length - trainingCount;
+      if (trainingCount) pillsHtml += `<div class="cal-pill normal">Training (${trainingCount})</div>`;
+      if (mentoringCount) pillsHtml += `<div class="cal-pill normal">Mentoring (${mentoringCount})</div>`;
+      if (hasInternal) pillsHtml += `<div class="cal-pill internal">Bentrok (&lt;3j)</div>`;
+      if (hasCrossDay) pillsHtml += `<div class="cal-pill cross">Info Program</div>`;
+    }
+
+    cells.push(`
+      <div class="cal-day ${hasInternal ? "has-internal" : ""}">
+        <div class="cal-day-num">${day}</div>
+        ${pillsHtml}
+      </div>
+    `);
+  }
+
+  gridEl.innerHTML = cells.join("");
+}
+
+function renderCalendarPage() {
+  const enriched = detectConflicts(state.calendarRows);
+  populateCalendarFilters(enriched);
+
+  const selProg = document.getElementById("calendarProgramFilter").value;
+  const selSes = document.getElementById("calendarSessionFilter").value;
+  const selMonth = document.getElementById("calendarMonthFilter").value;
+  const selGrp = document.getElementById("calendarGroupFilter").value;
+
+  const filtered = enriched.filter((item) => {
+    const matchProg = selProg === "ALL" || item.program === selProg;
+    const matchSes = selSes === "ALL" || item.jenisSesi === selSes;
+    const matchMonth = selMonth === "ALL" || item.monthKey === selMonth;
+    const matchGrp = selGrp === "ALL" || item.kelompok === selGrp;
+    return matchProg && matchSes && matchMonth && matchGrp;
+  });
+
+  renderMiniCalendarGrid(filtered);
+
+  // Tampilkan peringatan & info lintas program hanya untuk bulan aktif (bulan berjalan jika filter Bulan = ALL)
+  const activeMonthKey = getActiveConflictMonthKey(selMonth);
+  const monthScoped = filtered.filter((item) => item.monthKey === activeMonthKey);
+
+  // Satukan sesi yang terlibat bentrok per tanggal (jika >2 sesi bentrok di tanggal yang sama, gabung jadi 1 blok per tanggal)
+  const conflictByDate = new Map();
+  const crossByDate = new Map();
+
+  monthScoped.forEach((item) => {
+    const dayKey = item.dateKey || item.tanggalRaw;
+    const internalPartners = item.conflicts
+      .filter((c) => c.type === "internal")
+      .map((c) => c.other);
+
+    if (internalPartners.length) {
+      if (!conflictByDate.has(dayKey)) {
+        conflictByDate.set(dayKey, {
+          tanggalRaw: item.tanggalRaw,
+          sessionsMap: new Map()
+        });
+      }
+      const grp = conflictByDate.get(dayKey);
+      [item, ...internalPartners].forEach((sess) => {
+        if (!grp.sessionsMap.has(sess.idx)) {
+          grp.sessionsMap.set(sess.idx, sess);
+        }
+      });
+    }
+
+    const hasCross = item.conflicts.some((c) => c.type === "cross");
+    if (hasCross) {
+      if (!crossByDate.has(dayKey)) {
+        crossByDate.set(dayKey, {
+          tanggalRaw: item.tanggalRaw,
+          programs: new Set()
+        });
+      }
+      if (item.program) crossByDate.get(dayKey).programs.add(item.program);
+      item.conflicts
+        .filter((c) => c.type === "cross" && c.other && c.other.program)
+        .forEach((c) => crossByDate.get(dayKey).programs.add(c.other.program));
+    }
+  });
+
+  const blocks = [];
+  [...conflictByDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .forEach(([, data]) => {
+      const sessions = [...data.sessionsMap.values()].sort(
+        (a, b) => (a.startMin ?? 0) - (b.startMin ?? 0)
+      );
+      const linesHtml = sessions
+        .map(
+          (s, idx) =>
+            `${idx + 1}) [${escapeHtml(s.program || "-")}] ${escapeHtml(s.kelompok || "-")} (${escapeHtml(s.jamMulaiRaw)} - ${escapeHtml(s.jamSelesaiRaw)}) — Link Zoom: ${escapeHtml(s.zoomInfo.text)}`
+        )
+        .join("<br/>");
+
+      blocks.push(`
+        <div class="conflict-item internal">
+          <strong>BENTROK PROGRAM</strong> — ${escapeHtml(data.tanggalRaw)}<br/>
+          ${linesHtml}
+        </div>
+      `);
+    });
+
+  [...crossByDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .forEach(([, data]) => {
+      const progNames = [...data.programs].join(" & ");
+      blocks.push(`
+        <div class="conflict-item cross">
+          <strong>INFO LINTAS PROGRAM</strong> — ${escapeHtml(data.tanggalRaw)} (Terdapat kegiatan pada program: <strong>${escapeHtml(progNames)}</strong>)
+        </div>
+      `);
+    });
+
+  const conflictListEl = document.getElementById("conflictList");
+  if (!monthScoped.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada jadwal pada bulan ini (${escapeHtml(activeMonthKey)}) untuk filter yang dipilih.</div>`;
+  } else if (!blocks.length) {
+    conflictListEl.innerHTML = `<div class="empty-note">Tidak ada bentrok maupun info lintas program pada bulan ini (${escapeHtml(activeMonthKey)}).</div>`;
+  } else {
+    conflictListEl.innerHTML = blocks.join("");
+  }
+
+  const tbody = document.getElementById("calendarTableBody");
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">Tidak ada data jadwal.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((item) => {
+    const hasInternal = item.conflicts.some((c) => c.type === "internal");
+    const hasCross = item.conflicts.some((c) => c.type === "cross");
+
+    let conflictBadge = `<span class="badge badge-ok">Aman</span>`;
+    if (hasInternal) {
+      conflictBadge = `<span class="badge badge-warn">Bentrok (&lt;3 Jam)</span>`;
+    } else if (hasCross) {
+      conflictBadge = `<span class="badge badge-info">Info Lintas Program</span>`;
+    }
+
+    const zoomAltBadge = item.butuhZoomAlt.toLowerCase() === "ya"
+      ? `<span class="badge badge-warn">Ya</span>`
+      : `<span class="badge badge-ok">${escapeHtml(item.butuhZoomAlt || "Tidak")}</span>`;
+
+    const zoomLinkHtml = item.zoomInfo.url
+      ? `<a href="${escapeAttr(item.zoomInfo.url)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(item.zoomInfo.text)} ↗</a>`
+      : escapeHtml(item.zoomInfo.text);
+
+    return `
+      <tr>
+        <td>${escapeHtml(item.tanggalRaw)}</td>
+        <td>${escapeHtml(item.jamMulaiRaw)} - ${escapeHtml(item.jamSelesaiRaw)}</td>
+        <td>${escapeHtml(item.program)}</td>
+        <td>${escapeHtml(item.jenisSesi)}</td>
+        <td>${escapeHtml(item.tema)}</td>
+        <td>${escapeHtml(item.kelompok)}</td>
+        <td>${zoomAltBadge}</td>
+        <td>${zoomLinkHtml}</td>
+        <td>${escapeHtml(item.status)}</td>
+        <td>${conflictBadge}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replaceAll("'", "&#39;");
+}
+
+// --- Load Data dari Banyak Sumber CSV ---
+async function loadAllData() {
+  const statusEl = document.getElementById("syncStatus");
+  const activeSources = DATA_SOURCES.filter((s) => s && s.url && s.url.trim());
+
+  if (!activeSources.length) {
+    statusEl.textContent = "Isi URL CSV di DATA_SOURCES pada app.js lalu klik Muat Ulang Data.";
+    return;
+  }
+
+  statusEl.textContent = `Memuat ${activeSources.length} sumber CSV...`;
+
+  const buckets = {
+    awardee: [],
+    calendar: [],
+    mentoring: [],
+    training: [],
+    fasil: [],
+    rekap_feedback: [],
+    monitoring: []
+  };
+
+  let rekapMatrix = [];
+
+  try {
+    const results = await Promise.all(
+      activeSources.map(async (src) => {
+        if (src.kind === "rekap_feedback") {
+          const matrix = await fetchCsvRaw(src.url.trim());
+          const rows = await fetchCsv(src.url.trim());
+          return { src, rows, matrix };
+        }
+        const rows = await fetchCsv(src.url.trim());
+        return { src, rows, matrix: null };
+      })
+    );
+
+    results.forEach(({ src, rows, matrix }) => {
+      if (src.kind === "rekap_feedback" && matrix) {
+        rekapMatrix = matrix;
+      }
+      if (!buckets[src.kind]) return;
+      const taggedRows = rows.map((r) => ({
+        ...r,
+        _sourceProgram: src.program || ""
+      }));
+      if (src.kind === "calendar") {
+        buckets.calendar.push(...taggedRows.filter(isValidCalendarRow));
+      } else {
+        buckets[src.kind].push(...taggedRows);
+      }
+    });
+
+    state.awardeeRows = buckets.awardee;
+    state.calendarRows = buckets.calendar;
+    state.mentoringRows = buckets.mentoring;
+    state.trainingRows = buckets.training;
+    state.beritaAcaraRows = buckets.fasil;
+    state.rekapFeedbackRows = buckets.rekap_feedback;
+    state.rekapRawMatrix = rekapMatrix;
+    state.monitoringRows = buckets.monitoring;
+
+    populateAwardeeFilters();
+    renderAwardeePage();
+    renderMentorPage();
+    renderMonitoringPage();
+    renderCalendarPage();
+
+    const now = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    statusEl.textContent = `Update ${now}: ${state.awardeeRows.length} awardee, ${state.monitoringRows.length} monitoring, ${state.calendarRows.length} jadwal`;
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "Gagal memuat salah satu CSV. Cek link Publish to web (.csv).";
+  }
+}
+
+loadAllData();
+
+if (AUTO_REFRESH_MINUTES > 0) {
+  setInterval(loadAllData, AUTO_REFRESH_MINUTES * 60 * 1000);
+}
