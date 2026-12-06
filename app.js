@@ -10,15 +10,37 @@ const DATA_SOURCES = [
   { kind: "fasil", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1349785732&single=true&output=csv" }
 ];
 
+// Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
+const APPS_SCRIPT_WEB_APP_URL = "";
+
 const AUTO_REFRESH_MINUTES = 0;
 
 // Batas selisih waktu antar sesi dalam satu program: 3 jam = 180 menit (dihitung dari jam mulai)
 const MIN_GAP_MINUTES = 180;
 
+// Konfigurasi Ruang Zoom Utama (Inspirasi & Prestasi)
+const ZOOM_ROOMS_CONFIG = [
+  {
+    key: "prestasi",
+    label: "Ruang Zoom Prestasi",
+    zoomId: "Zoom Prestasi",
+    url: "https://bit.ly/bsi-prestasi26",
+    matchProgram: (prog) => String(prog || "").toLowerCase().includes("prestasi")
+  },
+  {
+    key: "inspirasi",
+    label: "Ruang Zoom Inspirasi",
+    zoomId: "Zoom Inspirasi",
+    url: "https://bit.ly/inspirazibsi",
+    matchProgram: (prog) => String(prog || "").toLowerCase().includes("inspirasi")
+  }
+];
+
 // Pemetaan Link Zoom yang bisa diklik (sesuaikan URL dengan link Zoom kamu)
 const ZOOM_LINKS = {
-  "zoom prestasi": "https://zoom.us/j/1111111111",
-  "zoom utama": "https://zoom.us/j/1111111111",
+  "zoom prestasi": "https://bit.ly/bsi-prestasi26",
+  "zoom inspirasi": "https://bit.ly/inspirazibsi",
+  "zoom utama": "https://bit.ly/bsi-prestasi26",
   "zoom alternatif": "https://zoom.us/j/2222222222"
 };
 
@@ -31,6 +53,7 @@ const state = {
   rekapFeedbackRows: [],
   rekapRawMatrix: [],
   monitoringRows: [],
+  editingScheduleRow: null,
   charts: {}
 };
 
@@ -98,6 +121,29 @@ document.getElementById("calendarProgramFilter").addEventListener("change", () =
 document.getElementById("calendarSessionFilter").addEventListener("change", renderCalendarPage);
 document.getElementById("calendarMonthFilter").addEventListener("change", renderCalendarPage);
 document.getElementById("calendarGroupFilter").addEventListener("change", renderCalendarPage);
+
+// Update status ruang Zoom saat input tanggal/jam/program di form fasil berubah
+["fasilProgram", "fasilTanggal", "fasilJamMulai"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("change", () => {
+      renderZoomRoomsPanel(detectConflicts(state.calendarRows));
+    });
+  }
+});
+
+// Submit & reset form jadwal fasil
+document.getElementById("fasilScheduleForm").addEventListener("submit", handleFasilScheduleSubmit);
+document.getElementById("btnResetFasilSchedule").addEventListener("click", () => {
+  document.getElementById("fasilSubmitFeedback").innerHTML = "";
+  setTimeout(() => {
+    renderZoomRoomsPanel(detectConflicts(state.calendarRows));
+  }, 0);
+});
+
+// Update status & link record sesi yang sudah terlaksana
+document.getElementById("sessionUpdateForm").addEventListener("submit", handleSessionUpdateSubmit);
+document.getElementById("btnCancelUpdateSession").addEventListener("click", closeSessionUpdatePanel);
 
 document.getElementById("btnReload").addEventListener("click", loadAllData);
 
@@ -1328,11 +1374,45 @@ function renderMonitoringPage() {
   );
 }
 
-// --- Calendar, Link Zoom & Deteksi Bentrok ---
+// --- Calendar, Ruang Zoom, Form Fasil & Deteksi Bentrok ---
 const BULAN_ID = {
   januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
   juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, novemeber: 10, desember: 11
 };
+
+const NAMA_BULAN_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+];
+
+const NAMA_HARI_ID = [
+  "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
+];
+
+function formatIndoDateFromInput(isoDateStr) {
+  if (!isoDateStr) return "";
+  const m = String(isoDateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(isoDateStr);
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  const d = Number(m[3]);
+  const dt = new Date(y, mo, d);
+  if (Number.isNaN(dt.getTime())) return isoDateStr;
+  return `${NAMA_HARI_ID[dt.getDay()]}, ${d} ${NAMA_BULAN_ID[mo]} ${y}`;
+}
+
+function formatTime12h(timeStr) {
+  if (!timeStr) return "";
+  const parts = String(timeStr).trim().split(":");
+  if (parts.length < 2) return String(timeStr);
+  const h24 = Number(parts[0]);
+  const min = String(parts[1]).padStart(2, "0");
+  const sec = parts[2] ? String(parts[2]).padStart(2, "0") : "00";
+  if (Number.isNaN(h24)) return String(timeStr);
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${min}:${sec} ${period}`;
+}
 
 function isValidCalendarRow(row) {
   if (!row || typeof row !== "object") return false;
@@ -1347,8 +1427,8 @@ function isValidCalendarRow(row) {
 }
 
 function resolveZoomLink(row) {
-  const rawZoom = getField(row, ["Link Zoom", "Link ZOOM", "Zoom Link", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
-  const explicitUrl = getField(row, ["URL Zoom", "Link Zoom", "Link ZOOM", "Zoom Link"]);
+  const rawZoom = getField(row, ["LINK ZOOM", "Link Zoom", "Link ZOOM", "Zoom Link", "ZOOM ID", "Zoom ID", "Zoom", "Ruang Zoom"]);
+  const explicitUrl = getField(row, ["URL Zoom", "LINK ZOOM", "Link Zoom", "Link ZOOM", "Zoom Link"]);
 
   if (explicitUrl && /^https?:\/\//i.test(explicitUrl)) {
     return { text: rawZoom || "Buka Link Zoom", url: explicitUrl };
@@ -1446,9 +1526,13 @@ function detectConflicts(rows) {
       tanggalRaw: getField(row, ["Tanggal"]),
       jamMulaiRaw: getField(row, ["Jam Mulai"]),
       jamSelesaiRaw: getField(row, ["Jam Selesai"]),
+      fasilTim: getField(row, ["Fasil/Tim Pembinaan", "Fasil", "Tim Pembinaan"]),
+      mentorNarasumber: getField(row, ["Mentor/Narasumber", "Mentor", "Narasumber"]),
       butuhZoomAlt: getField(row, ["Butuh Zoom Alternatif", "Butuh Zoom"]),
+      zoomId: getField(row, ["ZOOM ID", "Zoom ID"]),
       zoomInfo: resolveZoomLink(row),
       status: getField(row, ["Status"]),
+      linkRecord: getField(row, ["Rekord", "Link Record", "Record", "Link Rekord"]),
       dateKey: dateInfo ? dateInfo.key : "",
       monthKey: dateInfo ? dateInfo.monthKey : "",
       startMin,
@@ -1465,7 +1549,7 @@ function detectConflicts(rows) {
   });
 
   byDate.forEach((dayItems) => {
-    // 1. Bentrok HANYA dalam satu program: dihitung dari selisih jam mulai < 180 menit (3 jam)
+    // 1. Bentrok HANYA dalam satu program: selisih jam mulai < 180 menit (3 jam) dari jam mulai sesi sebelumnya
     const byProgram = new Map();
     dayItems.forEach((it) => {
       if (it.startMin === null) return;
@@ -1517,6 +1601,77 @@ function getActiveConflictMonthKey(selMonth) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+function checkRoomAvailability(enriched, roomConfig, dateKey, candidateStartMin) {
+  if (!dateKey || candidateStartMin === null) {
+    return {
+      busy: false,
+      reason: "Pilih tanggal & jam mulai di form untuk mengecek bentrok (< 3 jam).",
+      blockingSessions: []
+    };
+  }
+
+  const sameProgramSameDay = enriched.filter(
+    (item) =>
+      item.dateKey === dateKey &&
+      item.startMin !== null &&
+      roomConfig.matchProgram(item.program)
+  );
+
+  // Cari sesi yang selisih jam mulainya < 180 menit (3 jam) dari jam mulai kandidat
+  const blocking = sameProgramSameDay.filter(
+    (item) => Math.abs(candidateStartMin - item.startMin) < MIN_GAP_MINUTES
+  );
+
+  if (!blocking.length) {
+    return {
+      busy: false,
+      reason: `Kosong / Tersedia pada ${dateKey} (tidak ada sesi dengan selisih < 3 jam dari jam mulai).`,
+      blockingSessions: []
+    };
+  }
+
+  const summary = blocking
+    .map((b) => `${b.kelompok || b.tema || "Sesi"} (${b.jamMulaiRaw || "-"})`)
+    .join(", ");
+
+  return {
+    busy: true,
+    reason: `Sudah kepakai (< 3 jam dari jam mulai): ${summary}. Gunakan Zoom Alternatif.`,
+    blockingSessions: blocking
+  };
+}
+
+function renderZoomRoomsPanel(enriched) {
+  const container = document.getElementById("zoomRoomList");
+  if (!container) return;
+
+  const isoDate = document.getElementById("fasilTanggal")?.value || "";
+  const timeVal = document.getElementById("fasilJamMulai")?.value || "";
+  const dateInfo = isoDate ? parseDateKey(isoDate) : null;
+  const dateKey = dateInfo ? dateInfo.key : "";
+  const startMin = timeVal ? parseTimeToMinutes(timeVal) : null;
+
+  container.innerHTML = ZOOM_ROOMS_CONFIG.map((room) => {
+    const status = checkRoomAvailability(enriched, room, dateKey, startMin);
+    const statusBadge = status.busy
+      ? `<span class="badge badge-warn">Sudah Kepakai</span>`
+      : `<span class="badge badge-ok">Kosong / Tersedia</span>`;
+
+    return `
+      <div class="zoom-room-item ${status.busy ? "is-busy" : "is-available"}">
+        <div class="zoom-room-top">
+          <span class="zoom-room-title">${escapeHtml(room.label)}</span>
+          ${statusBadge}
+        </div>
+        <div class="zoom-room-meta">
+          Link: <a href="${escapeAttr(room.url)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(room.url)} ↗</a>
+        </div>
+        <div class="zoom-room-meta">${escapeHtml(status.reason)}</div>
+      </div>
+    `;
+  }).join("");
+}
+
 function populateCalendarFilters(enriched) {
   const progSelect = document.getElementById("calendarProgramFilter");
   const sesSelect = document.getElementById("calendarSessionFilter");
@@ -1544,6 +1699,15 @@ function populateCalendarFilters(enriched) {
   if (hasGroup) {
     fillSelectOptions(grpSelect, "Semua Kelompok", groups, curGrp);
   }
+}
+
+function formatActivityPillLabel(item) {
+  const jenis = (item.jenisSesi || "Sesi").trim();
+  const progLow = (item.program || "").toLowerCase();
+  let progShort = item.program || "";
+  if (progLow.includes("prestasi")) progShort = "Prestasi";
+  else if (progLow.includes("inspirasi")) progShort = "Inspirasi";
+  return `${jenis} ${progShort}`.trim();
 }
 
 function renderMiniCalendarGrid(filtered) {
@@ -1583,18 +1747,21 @@ function renderMiniCalendarGrid(filtered) {
   for (let day = 1; day <= daysInMonth; day++) {
     const items = byDay.get(day) || [];
     const hasInternal = items.some((it) => it.conflicts.some((c) => c.type === "internal"));
-    const distinctProgsOnDay = new Set(items.map((it) => (it.program || "").trim().toLowerCase()).filter(Boolean));
-    const hasCrossDay = distinctProgsOnDay.size > 1;
 
-    let pillsHtml = "";
-    if (items.length) {
-      const trainingCount = items.filter((it) => it.jenisSesi.toLowerCase().includes("training")).length;
-      const mentoringCount = items.length - trainingCount;
-      if (trainingCount) pillsHtml += `<div class="cal-pill normal">Training (${trainingCount})</div>`;
-      if (mentoringCount) pillsHtml += `<div class="cal-pill normal">Mentoring (${mentoringCount})</div>`;
-      if (hasInternal) pillsHtml += `<div class="cal-pill internal">Bentrok (&lt;3j)</div>`;
-      if (hasCrossDay) pillsHtml += `<div class="cal-pill cross">Info Program</div>`;
-    }
+    // Penanda hanya berupa nama kegiatan + program (tanpa keterangan bentrok di kotak tanggal)
+    const uniqueLabels = new Map();
+    items.forEach((it) => {
+      const label = formatActivityPillLabel(it);
+      const progLow = (it.program || "").toLowerCase();
+      const tone = progLow.includes("prestasi") ? "prestasi" : progLow.includes("inspirasi") ? "inspirasi" : "normal";
+      if (!uniqueLabels.has(label)) {
+        uniqueLabels.set(label, tone);
+      }
+    });
+
+    const pillsHtml = [...uniqueLabels.entries()]
+      .map(([label, tone]) => `<div class="cal-pill ${tone}">${escapeHtml(label)}</div>`)
+      .join("");
 
     cells.push(`
       <div class="cal-day ${hasInternal ? "has-internal" : ""}">
@@ -1607,9 +1774,185 @@ function renderMiniCalendarGrid(filtered) {
   gridEl.innerHTML = cells.join("");
 }
 
+async function postToAppsScript(payload) {
+  if (!APPS_SCRIPT_WEB_APP_URL || !APPS_SCRIPT_WEB_APP_URL.trim()) {
+    return { synced: false, message: "URL Apps Script belum diisi (tersimpan di tampilan dashboard saja)." };
+  }
+
+  await fetch(APPS_SCRIPT_WEB_APP_URL.trim(), {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  return { synced: true, message: "Data telah dikirim ke Google Spreadsheet (Data Calendar)." };
+}
+
+async function handleFasilScheduleSubmit(event) {
+  event.preventDefault();
+
+  const program = document.getElementById("fasilProgram").value.trim();
+  const jenisSesi = document.getElementById("fasilJenisSesi").value.trim();
+  const temaKelas = document.getElementById("fasilTemaKelas").value.trim();
+  const kelompok = document.getElementById("fasilKelompok").value.trim();
+  const isoTanggal = document.getElementById("fasilTanggal").value.trim();
+  const jamMulaiInput = document.getElementById("fasilJamMulai").value.trim();
+  const jamSelesaiInput = document.getElementById("fasilJamSelesai").value.trim();
+  const fasilTim = document.getElementById("fasilTimPembinaan").value.trim();
+  const mentorNarasumber = document.getElementById("fasilMentorNarasumber").value.trim();
+
+  const feedbackEl = document.getElementById("fasilSubmitFeedback");
+  const submitBtn = document.getElementById("btnSubmitFasilSchedule");
+
+  if (!program || !jenisSesi || !temaKelas || !kelompok || !isoTanggal || !jamMulaiInput || !jamSelesaiInput || !fasilTim || !mentorNarasumber) {
+    feedbackEl.innerHTML = `<div class="feedback-box warn">Mohon lengkapi seluruh kolom jadwal terlebih dahulu.</div>`;
+    return;
+  }
+
+  const tanggalFormatted = formatIndoDateFromInput(isoTanggal);
+  const jamMulaiFormatted = formatTime12h(jamMulaiInput);
+  const jamSelesaiFormatted = formatTime12h(jamSelesaiInput);
+
+  const dateInfo = parseDateKey(isoTanggal);
+  const startMin = parseTimeToMinutes(jamMulaiInput);
+  const enrichedCurrent = detectConflicts(state.calendarRows);
+
+  const matchedRoom = ZOOM_ROOMS_CONFIG.find((r) => r.matchProgram(program));
+  const roomCheck = matchedRoom
+    ? checkRoomAvailability(enrichedCurrent, matchedRoom, dateInfo ? dateInfo.key : "", startMin)
+    : { busy: false, reason: "" };
+
+  const butuhZoomAlternatif = roomCheck.busy ? "Ya" : "Tidak";
+  const zoomId = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.zoomId : "");
+  const linkZoom = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.url : "");
+  const statusAwal = "Terjadwal";
+
+  const newRow = {
+    Program: program,
+    "Jenis Sesi": jenisSesi,
+    "Tema Kelas": temaKelas,
+    Kelompok: kelompok,
+    Tanggal: tanggalFormatted,
+    "Jam Mulai": jamMulaiFormatted,
+    "Jam Selesai": jamSelesaiFormatted,
+    "Fasil/Tim Pembinaan": fasilTim,
+    "Mentor/Narasumber": mentorNarasumber,
+    "Butuh Zoom Alternatif": butuhZoomAlternatif,
+    "ZOOM ID": zoomId,
+    "LINK ZOOM": linkZoom,
+    Status: statusAwal,
+    Rekord: "",
+    _sourceProgram: ""
+  };
+
+  submitBtn.disabled = true;
+  try {
+    state.calendarRows.push(newRow);
+    renderCalendarPage();
+
+    const syncRes = await postToAppsScript({
+      action: "create_schedule",
+      sheetName: "Data Calendar",
+      row: newRow
+    });
+
+    if (roomCheck.busy) {
+      feedbackEl.innerHTML = `
+        <div class="feedback-box warn">
+          <strong>Jadwal tersimpan dengan status "${escapeHtml(statusAwal)}" — Butuh Zoom Alternatif (${escapeHtml(butuhZoomAlternatif)}).</strong><br/>
+          Zoom utama pada slot ini sedang penuh/terpakai (&lt; 3 jam dari jam mulai). <strong>Silakan hubungi admin untuk update link zoom alternatif.</strong><br/>
+          <span class="kpi-sub">${escapeHtml(syncRes.message)}</span>
+        </div>
+      `;
+    } else {
+      feedbackEl.innerHTML = `
+        <div class="feedback-box ok">
+          <strong>Jadwal tersimpan dengan status "${escapeHtml(statusAwal)}" — Menggunakan Zoom Utama (${escapeHtml(zoomId || "Zoom Utama")}).</strong><br/>
+          Link Zoom: <a href="${escapeAttr(linkZoom)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(linkZoom)} ↗</a><br/>
+          <span class="kpi-sub">${escapeHtml(syncRes.message)}</span>
+        </div>
+      `;
+    }
+  } catch (err) {
+    console.error(err);
+    feedbackEl.innerHTML = `<div class="feedback-box info">Jadwal ditambahkan di tampilan dashboard, namun pengiriman ke Google Spreadsheet mengalami kendala jaringan.</div>`;
+  } finally {
+    submitBtn.disabled = false;
+  }
+}
+
+function openSessionUpdatePanel(item) {
+  state.editingScheduleRow = item.row;
+  const panel = document.getElementById("sessionUpdatePanel");
+  const metaEl = document.getElementById("updateSessionMeta");
+  const statusSelect = document.getElementById("updateStatusSelect");
+  const recordInput = document.getElementById("updateLinkRecordInput");
+  const feedbackEl = document.getElementById("sessionUpdateFeedback");
+
+  panel.classList.remove("is-hidden");
+  feedbackEl.innerHTML = "";
+  metaEl.textContent = `${item.program || "-"} • ${item.jenisSesi || "-"} • ${item.kelompok || "-"} • ${item.tanggalRaw} (${item.jamMulaiRaw} - ${item.jamSelesaiRaw})`;
+
+  const currentStatus = item.status || "Terjadwal";
+  if ([...statusSelect.options].some((o) => o.value === currentStatus)) {
+    statusSelect.value = currentStatus;
+  } else {
+    statusSelect.value = "Terlaksana";
+  }
+
+  recordInput.value = item.linkRecord && item.linkRecord !== "-" ? item.linkRecord : "";
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeSessionUpdatePanel() {
+  state.editingScheduleRow = null;
+  document.getElementById("sessionUpdatePanel").classList.add("is-hidden");
+  document.getElementById("sessionUpdateFeedback").innerHTML = "";
+}
+
+async function handleSessionUpdateSubmit(event) {
+  event.preventDefault();
+  const targetRow = state.editingScheduleRow;
+  if (!targetRow) return;
+
+  const newStatus = document.getElementById("updateStatusSelect").value.trim();
+  const newLinkRecord = document.getElementById("updateLinkRecordInput").value.trim();
+  const feedbackEl = document.getElementById("sessionUpdateFeedback");
+
+  targetRow.Status = newStatus;
+  targetRow.Rekord = newLinkRecord;
+
+  renderCalendarPage();
+
+  try {
+    const syncRes = await postToAppsScript({
+      action: "update_session_result",
+      sheetName: "Data Calendar",
+      match: {
+        Tanggal: getField(targetRow, ["Tanggal"]),
+        "Jam Mulai": getField(targetRow, ["Jam Mulai"]),
+        Program: getField(targetRow, ["Program"]),
+        Kelompok: getField(targetRow, ["Kelompok"]),
+        "Tema Kelas": getField(targetRow, ["Tema Kelas"])
+      },
+      updates: {
+        Status: newStatus,
+        Rekord: newLinkRecord
+      }
+    });
+
+    feedbackEl.innerHTML = `<div class="feedback-box ok">Status &amp; Link Record berhasil diperbarui. ${escapeHtml(syncRes.message)}</div>`;
+  } catch (err) {
+    console.error(err);
+    feedbackEl.innerHTML = `<div class="feedback-box info">Perubahan tampil di dashboard, namun gagal mengirim update ke Google Spreadsheet.</div>`;
+  }
+}
+
 function renderCalendarPage() {
   const enriched = detectConflicts(state.calendarRows);
   populateCalendarFilters(enriched);
+  renderZoomRoomsPanel(enriched);
 
   const selProg = document.getElementById("calendarProgramFilter").value;
   const selSes = document.getElementById("calendarSessionFilter").value;
@@ -1626,7 +1969,7 @@ function renderCalendarPage() {
 
   renderMiniCalendarGrid(filtered);
 
-  // Tampilkan peringatan & info lintas program hanya untuk bulan aktif (bulan berjalan jika filter Bulan = ALL)
+  // Tampilkan peringatan, info lintas program, dan daftar sesi sesuai bulan aktif (bulan berjalan jika filter Bulan = ALL)
   const activeMonthKey = getActiveConflictMonthKey(selMonth);
   const monthScoped = filtered.filter((item) => item.monthKey === activeMonthKey);
 
@@ -1713,22 +2056,12 @@ function renderCalendarPage() {
   }
 
   const tbody = document.getElementById("calendarTableBody");
-  if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">Tidak ada data jadwal.</td></tr>`;
+  if (!monthScoped.length) {
+    tbody.innerHTML = `<tr><td colspan="11" class="empty-cell">Tidak ada jadwal pada bulan ${escapeHtml(activeMonthKey)}. Pilih filter Bulan lain untuk melihat bulan lainnya.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered.map((item) => {
-    const hasInternal = item.conflicts.some((c) => c.type === "internal");
-    const hasCross = item.conflicts.some((c) => c.type === "cross");
-
-    let conflictBadge = `<span class="badge badge-ok">Aman</span>`;
-    if (hasInternal) {
-      conflictBadge = `<span class="badge badge-warn">Bentrok (&lt;3 Jam)</span>`;
-    } else if (hasCross) {
-      conflictBadge = `<span class="badge badge-info">Info Lintas Program</span>`;
-    }
-
+  tbody.innerHTML = monthScoped.map((item) => {
     const zoomAltBadge = item.butuhZoomAlt.toLowerCase() === "ya"
       ? `<span class="badge badge-warn">Ya</span>`
       : `<span class="badge badge-ok">${escapeHtml(item.butuhZoomAlt || "Tidak")}</span>`;
@@ -1736,6 +2069,11 @@ function renderCalendarPage() {
     const zoomLinkHtml = item.zoomInfo.url
       ? `<a href="${escapeAttr(item.zoomInfo.url)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(item.zoomInfo.text)} ↗</a>`
       : escapeHtml(item.zoomInfo.text);
+
+    const hasRecordUrl = /^https?:\/\//i.test(item.linkRecord);
+    const recordHtml = hasRecordUrl
+      ? `<a href="${escapeAttr(item.linkRecord)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Record ↗</a>`
+      : escapeHtml(item.linkRecord || "-");
 
     return `
       <tr>
@@ -1747,11 +2085,24 @@ function renderCalendarPage() {
         <td>${escapeHtml(item.kelompok)}</td>
         <td>${zoomAltBadge}</td>
         <td>${zoomLinkHtml}</td>
-        <td>${escapeHtml(item.status)}</td>
-        <td>${conflictBadge}</td>
+        <td>${escapeHtml(item.status || "Terjadwal")}</td>
+        <td>${recordHtml}</td>
+        <td>
+          <button type="button" class="btn-mini btn-update-session" data-idx="${item.idx}">
+            Update Hasil
+          </button>
+        </td>
       </tr>
     `;
   }).join("");
+
+  tbody.querySelectorAll(".btn-update-session").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetIdx = Number(btn.dataset.idx);
+      const found = enriched.find((x) => x.idx === targetIdx);
+      if (found) openSessionUpdatePanel(found);
+    });
+  });
 }
 
 function escapeHtml(str) {

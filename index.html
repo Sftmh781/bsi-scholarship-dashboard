@@ -485,7 +485,7 @@
         <header class="page-header">
           <div>
             <h1>Calendar Timeline &amp; Deteksi Bentrok</h1>
-            <p>Jadwal sesi program, tautan ruang Zoom, info lintas program, dan pengecekan bentrok (&lt; 3 jam dalam satu program)</p>
+            <p>Jadwal sesi program, ketersediaan ruang Zoom, input jadwal fasil, info lintas program, dan pengecekan bentrok (&lt; 3 jam dalam satu program)</p>
           </div>
           <div class="filter-row">
             <div class="filter-group">
@@ -515,6 +515,91 @@
           </div>
         </header>
 
+        <!-- Panel List Ruang Zoom (Inspirasi & Prestasi) -->
+        <div class="card zoom-rooms-card">
+          <h3>Status Ruang Zoom Utama (Inspirasi &amp; Prestasi)</h3>
+          <p class="hint">
+            Mengacu pada tanggal &amp; jam mulai sesi yang sedang dipilih di form/filter (selisih &lt; 3 jam dari jam mulai sesi terdeteksi bentrok dianggap terpakai pada slot tersebut). Jika sudah kepakai, gunakan Zoom Alternatif.
+          </p>
+          <div id="zoomRoomList" class="zoom-rooms-grid">
+            <div class="empty-note">Memuat status ruang Zoom...</div>
+          </div>
+        </div>
+
+        <!-- Form Input Jadwal Fasil & Panduan Pola Mingguan -->
+        <div class="card fasil-form-card">
+          <h3>Input Jadwal Sesi (Khusus Fasil)</h3>
+          <p class="hint">
+            <strong>Panduan Pola Mingguan:</strong> biasanya jadwal mentoring berjalan per pekan (misalnya program Prestasi di pekan pertama, lalu penyesuaian jadwal kelompok dengan mentor). Fasil cukup mengisi data sesi di bawah—status awal otomatis <strong>Terjadwal</strong> dan ketersediaan Zoom Utama dicek otomatis.
+          </p>
+
+          <form id="fasilScheduleForm" class="fasil-form-grid">
+            <div class="form-field">
+              <label for="fasilProgram">Program</label>
+              <select id="fasilProgram" required>
+                <option value="">-- Pilih Program --</option>
+                <option value="BSI Prestasi Eksisting">BSI Prestasi Eksisting</option>
+                <option value="BSI Inspirasi Eksisting">BSI Inspirasi Eksisting</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="fasilJenisSesi">Jenis Sesi</label>
+              <select id="fasilJenisSesi" required>
+                <option value="Mentoring">Mentoring</option>
+                <option value="Training">Training</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="fasilTemaKelas">Tema Kelas</label>
+              <input id="fasilTemaKelas" type="text" placeholder="Contoh: Mentor Introduction" required />
+            </div>
+
+            <div class="form-field">
+              <label for="fasilKelompok">Kelompok</label>
+              <input id="fasilKelompok" type="text" placeholder="Contoh: Kelompok 1" required />
+            </div>
+
+            <div class="form-field">
+              <label for="fasilTanggal">Tanggal</label>
+              <input id="fasilTanggal" type="date" required />
+            </div>
+
+            <div class="form-field">
+              <label for="fasilJamMulai">Jam Mulai</label>
+              <input id="fasilJamMulai" type="time" required />
+            </div>
+
+            <div class="form-field">
+              <label for="fasilJamSelesai">Jam Selesai</label>
+              <input id="fasilJamSelesai" type="time" required />
+            </div>
+
+            <div class="form-field">
+              <label for="fasilTimPembinaan">Fasil/Tim Pembinaan</label>
+              <input id="fasilTimPembinaan" type="text" placeholder="Nama Fasil / Tim Pembinaan" required />
+            </div>
+
+            <div class="form-field form-field-wide">
+              <label for="fasilMentorNarasumber">Mentor/Narasumber</label>
+              <input id="fasilMentorNarasumber" type="text" placeholder="Nama Mentor / Narasumber" required />
+            </div>
+
+            <div class="form-actions form-field-wide">
+              <button type="submit" id="btnSubmitFasilSchedule" class="btn-primary">
+                Simpan Jadwal
+              </button>
+              <button type="reset" id="btnResetFasilSchedule" class="btn-secondary">
+                Reset Form
+              </button>
+            </div>
+          </form>
+
+          <div id="fasilSubmitFeedback" class="fasil-feedback" aria-live="polite"></div>
+        </div>
+
+        <!-- Penanda Kalender Bulanan -->
         <div class="card calendar-grid-card">
           <h3>Penanda Kalender Bulanan</h3>
           <div class="calendar-weekdays">
@@ -523,6 +608,7 @@
           <div id="miniCalendarGrid" class="calendar-days"></div>
         </div>
 
+        <!-- Peringatan Bentrok & Info Lintas Program -->
         <div class="card conflict-panel">
           <h3>Peringatan Bentrok Jadwal &amp; Info Lintas Program</h3>
           <p class="hint">
@@ -533,8 +619,37 @@
           </div>
         </div>
 
+        <!-- Daftar Jadwal Sesi + Update Status & Link Record -->
         <div class="card">
           <h3>Daftar Jadwal Sesi</h3>
+          <p class="hint">
+            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> pada baris terkait untuk memperbarui <strong>Status</strong> (misalnya <em>Terlaksana</em>) dan mengisi <strong>Link Record</strong>.
+          </p>
+
+          <div id="sessionUpdatePanel" class="session-update-box is-hidden">
+            <h4>Update Status &amp; Link Record Sesi</h4>
+            <div id="updateSessionMeta" class="kpi-sub" style="margin-bottom: 10px;"></div>
+            <form id="sessionUpdateForm" class="update-form-row">
+              <div class="form-field">
+                <label for="updateStatusSelect">Status</label>
+                <select id="updateStatusSelect" required>
+                  <option value="Terjadwal">Terjadwal</option>
+                  <option value="Terlaksana">Terlaksana</option>
+                  <option value="Reschedule">Reschedule</option>
+                </select>
+              </div>
+              <div class="form-field form-field-grow">
+                <label for="updateLinkRecordInput">Link Record</label>
+                <input id="updateLinkRecordInput" type="url" placeholder="https://..." />
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn-primary">Simpan Update</button>
+                <button type="button" id="btnCancelUpdateSession" class="btn-secondary">Batal</button>
+              </div>
+            </form>
+            <div id="sessionUpdateFeedback" class="fasil-feedback" aria-live="polite"></div>
+          </div>
+
           <div class="table-wrap">
             <table>
               <thead>
@@ -548,12 +663,13 @@
                   <th>Butuh Zoom Alternatif</th>
                   <th>Link Zoom</th>
                   <th>Status</th>
-                  <th>Bentrok</th>
+                  <th>Link Record</th>
+                  <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="calendarTableBody">
                 <tr>
-                  <td colspan="10" class="empty-cell">Menunggu data jadwal...</td>
+                  <td colspan="11" class="empty-cell">Menunggu data jadwal...</td>
                 </tr>
               </tbody>
             </table>
