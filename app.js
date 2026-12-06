@@ -1714,16 +1714,10 @@ function renderMiniCalendarGrid(filtered) {
   const gridEl = document.getElementById("miniCalendarGrid");
   if (!gridEl) return;
 
-  const validDates = filtered.map((x) => x.dateKey).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
-  if (!validDates.length) {
-    gridEl.innerHTML = `<div class="empty-note" style="grid-column: 1 / -1;">Belum ada tanggal valid untuk ditampilkan di kalender.</div>`;
-    return;
-  }
-
   const selMonth = document.getElementById("calendarMonthFilter").value;
   const targetYM = selMonth !== "ALL" && /^\d{4}-\d{2}$/.test(selMonth)
     ? selMonth
-    : validDates[validDates.length - 1].slice(0, 7);
+    : getActiveConflictMonthKey("ALL");
 
   const [yearStr, monthStr] = targetYM.split("-");
   const year = Number(yearStr);
