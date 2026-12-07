@@ -11,7 +11,10 @@ const DATA_SOURCES = [
 ];
 
 // Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
-const APPS_SCRIPT_WEB_APP_URL = "";
+const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyIoEA0Ghi4H8jFGl5i-mxF_51dXA4l0i8ABAbC1Z_Je8U7mtyrnUGWWNpb4Qq7hvl-/exec";
+
+// Link Form Berita Acara Jotform (wajib diisi fasil setelah sesi)
+const BERITA_ACARA_FORM_URL = "https://form.jotform.com/263191556707059";
 
 const AUTO_REFRESH_MINUTES = 0;
 
@@ -1936,7 +1939,12 @@ async function handleSessionUpdateSubmit(event) {
       }
     });
 
-    feedbackEl.innerHTML = `<div class="feedback-box ok">Status &amp; Link Record berhasil diperbarui. ${escapeHtml(syncRes.message)}</div>`;
+    feedbackEl.innerHTML = `
+      <div class="feedback-box ok">
+        Status &amp; Link Record berhasil diperbarui. ${escapeHtml(syncRes.message)}<br/>
+        <strong>Pengingat Wajib Fasil:</strong> Jangan lupa mengisi Berita Acara melalui <a href="${escapeAttr(BERITA_ACARA_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
+      </div>
+    `;
   } catch (err) {
     console.error(err);
     feedbackEl.innerHTML = `<div class="feedback-box info">Perubahan tampil di dashboard, namun gagal mengirim update ke Google Spreadsheet.</div>`;
@@ -2082,9 +2090,14 @@ function renderCalendarPage() {
         <td>${escapeHtml(item.status || "Terjadwal")}</td>
         <td>${recordHtml}</td>
         <td>
-          <button type="button" class="btn-mini btn-update-session" data-idx="${item.idx}">
-            Update Hasil
-          </button>
+          <div class="action-cell-group">
+            <button type="button" class="btn-mini btn-update-session" data-idx="${item.idx}">
+              Update Hasil
+            </button>
+            <a href="${escapeAttr(BERITA_ACARA_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link">
+              Berita Acara ↗
+            </a>
+          </div>
         </td>
       </tr>
     `;

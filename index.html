@@ -619,16 +619,20 @@
           </div>
         </div>
 
-        <!-- Daftar Jadwal Sesi + Update Status & Link Record -->
+        <!-- Daftar Jadwal Sesi + Update Status, Link Record & Berita Acara -->
         <div class="card">
           <h3>Daftar Jadwal Sesi</h3>
           <p class="hint">
-            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> pada baris terkait untuk memperbarui <strong>Status</strong> (misalnya <em>Terlaksana</em>) dan mengisi <strong>Link Record</strong>.
+            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong> dan <strong>Link Record</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
           </p>
 
           <div id="sessionUpdatePanel" class="session-update-box is-hidden">
             <h4>Update Status &amp; Link Record Sesi</h4>
             <div id="updateSessionMeta" class="kpi-sub" style="margin-bottom: 10px;"></div>
+            <div class="feedback-box info" style="margin-bottom: 12px;">
+              <strong>Wajib Diisi Fasil:</strong> Setelah sesi selesai, pastikan Anda sudah mengisi Berita Acara melalui link berikut:
+              <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Isi Form Berita Acara ↗</a>
+            </div>
             <form id="sessionUpdateForm" class="update-form-row">
               <div class="form-field">
                 <label for="updateStatusSelect">Status</label>
@@ -644,6 +648,9 @@
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn-primary">Simpan Update</button>
+                <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none;">
+                  Isi Berita Acara ↗
+                </a>
                 <button type="button" id="btnCancelUpdateSession" class="btn-secondary">Batal</button>
               </div>
             </form>
