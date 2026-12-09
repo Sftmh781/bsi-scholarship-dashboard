@@ -619,15 +619,15 @@
           </div>
         </div>
 
-        <!-- Daftar Jadwal Sesi + Update Status, Link Record & Berita Acara -->
+        <!-- Daftar Jadwal Sesi + Update Status, Link Record, Link Modul & Berita Acara -->
         <div class="card">
           <h3>Daftar Jadwal Sesi</h3>
           <p class="hint">
-            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong> dan <strong>Link Record</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
+            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong>, <strong>Link Record</strong>, dan <strong>Link Modul</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
           </p>
 
           <div id="sessionUpdatePanel" class="session-update-box is-hidden">
-            <h4>Update Status &amp; Link Record Sesi</h4>
+            <h4>Update Status, Link Record &amp; Link Modul Sesi</h4>
             <div id="updateSessionMeta" class="kpi-sub" style="margin-bottom: 10px;"></div>
             <div class="feedback-box info" style="margin-bottom: 12px;">
               <strong>Wajib Diisi Fasil:</strong> Setelah sesi selesai, pastikan Anda sudah mengisi Berita Acara melalui link berikut:
@@ -645,6 +645,10 @@
               <div class="form-field form-field-grow">
                 <label for="updateLinkRecordInput">Link Record</label>
                 <input id="updateLinkRecordInput" type="url" placeholder="https://..." />
+              </div>
+              <div class="form-field form-field-grow">
+                <label for="updateLinkModulInput">Link Modul</label>
+                <input id="updateLinkModulInput" type="url" placeholder="https://..." />
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn-primary">Simpan Update</button>
@@ -671,12 +675,13 @@
                   <th>Link Zoom</th>
                   <th>Status</th>
                   <th>Link Record</th>
+                  <th>Link Modul</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="calendarTableBody">
                 <tr>
-                  <td colspan="11" class="empty-cell">Menunggu data jadwal...</td>
+                  <td colspan="12" class="empty-cell">Menunggu data jadwal...</td>
                 </tr>
               </tbody>
             </table>

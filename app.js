@@ -11,7 +11,7 @@ const DATA_SOURCES = [
 ];
 
 // Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
-const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyIoEA0Ghi4H8jFGl5i-mxF_51dXA4l0i8ABAbC1Z_Je8U7mtyrnUGWWNpb4Qq7hvl-/exec";
+const APPS_SCRIPT_WEB_APP_URL = "";
 
 // Link Form Berita Acara Jotform (wajib diisi fasil setelah sesi)
 const BERITA_ACARA_FORM_URL = "https://form.jotform.com/263191556707059";
@@ -144,7 +144,7 @@ document.getElementById("btnResetFasilSchedule").addEventListener("click", () =>
   }, 0);
 });
 
-// Update status & link record sesi yang sudah terlaksana
+// Update status, link record & link modul sesi yang sudah terlaksana
 document.getElementById("sessionUpdateForm").addEventListener("submit", handleSessionUpdateSubmit);
 document.getElementById("btnCancelUpdateSession").addEventListener("click", closeSessionUpdatePanel);
 
@@ -1536,6 +1536,7 @@ function detectConflicts(rows) {
       zoomInfo: resolveZoomLink(row),
       status: getField(row, ["Status"]),
       linkRecord: getField(row, ["Rekord", "Link Record", "Record", "Link Rekord"]),
+      linkModul: getField(row, ["Link Modul", "Modul", "Materi", "Link Materi"]),
       dateKey: dateInfo ? dateInfo.key : "",
       monthKey: dateInfo ? dateInfo.monthKey : "",
       startMin,
@@ -1840,6 +1841,7 @@ async function handleFasilScheduleSubmit(event) {
     "LINK ZOOM": linkZoom,
     Status: statusAwal,
     Rekord: "",
+    "Link Modul": "",
     _sourceProgram: ""
   };
 
@@ -1885,6 +1887,7 @@ function openSessionUpdatePanel(item) {
   const metaEl = document.getElementById("updateSessionMeta");
   const statusSelect = document.getElementById("updateStatusSelect");
   const recordInput = document.getElementById("updateLinkRecordInput");
+  const modulInput = document.getElementById("updateLinkModulInput");
   const feedbackEl = document.getElementById("sessionUpdateFeedback");
 
   panel.classList.remove("is-hidden");
@@ -1899,6 +1902,7 @@ function openSessionUpdatePanel(item) {
   }
 
   recordInput.value = item.linkRecord && item.linkRecord !== "-" ? item.linkRecord : "";
+  modulInput.value = item.linkModul && item.linkModul !== "-" ? item.linkModul : "";
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -1915,10 +1919,12 @@ async function handleSessionUpdateSubmit(event) {
 
   const newStatus = document.getElementById("updateStatusSelect").value.trim();
   const newLinkRecord = document.getElementById("updateLinkRecordInput").value.trim();
+  const newLinkModul = document.getElementById("updateLinkModulInput").value.trim();
   const feedbackEl = document.getElementById("sessionUpdateFeedback");
 
   targetRow.Status = newStatus;
   targetRow.Rekord = newLinkRecord;
+  targetRow["Link Modul"] = newLinkModul;
 
   renderCalendarPage();
 
@@ -1935,13 +1941,14 @@ async function handleSessionUpdateSubmit(event) {
       },
       updates: {
         Status: newStatus,
-        Rekord: newLinkRecord
+        Rekord: newLinkRecord,
+        "Link Modul": newLinkModul
       }
     });
 
     feedbackEl.innerHTML = `
       <div class="feedback-box ok">
-        Status &amp; Link Record berhasil diperbarui. ${escapeHtml(syncRes.message)}<br/>
+        Status, Link Record &amp; Link Modul berhasil diperbarui. ${escapeHtml(syncRes.message)}<br/>
         <strong>Pengingat Wajib Fasil:</strong> Jangan lupa mengisi Berita Acara melalui <a href="${escapeAttr(BERITA_ACARA_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
       </div>
     `;
@@ -2059,7 +2066,7 @@ function renderCalendarPage() {
 
   const tbody = document.getElementById("calendarTableBody");
   if (!monthScoped.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="empty-cell">Tidak ada jadwal pada bulan ${escapeHtml(activeMonthKey)}. Pilih filter Bulan lain untuk melihat bulan lainnya.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">Tidak ada jadwal pada bulan ${escapeHtml(activeMonthKey)}. Pilih filter Bulan lain untuk melihat bulan lainnya.</td></tr>`;
     return;
   }
 
@@ -2077,6 +2084,11 @@ function renderCalendarPage() {
       ? `<a href="${escapeAttr(item.linkRecord)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Record ↗</a>`
       : escapeHtml(item.linkRecord || "-");
 
+    const hasModulUrl = /^https?:\/\//i.test(item.linkModul);
+    const modulHtml = hasModulUrl
+      ? `<a href="${escapeAttr(item.linkModul)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Modul ↗</a>`
+      : escapeHtml(item.linkModul || "-");
+
     return `
       <tr>
         <td>${escapeHtml(item.tanggalRaw)}</td>
@@ -2089,6 +2101,7 @@ function renderCalendarPage() {
         <td>${zoomLinkHtml}</td>
         <td>${escapeHtml(item.status || "Terjadwal")}</td>
         <td>${recordHtml}</td>
+        <td>${modulHtml}</td>
         <td>
           <div class="action-cell-group">
             <button type="button" class="btn-mini btn-update-session" data-idx="${item.idx}">

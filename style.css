@@ -470,7 +470,8 @@ select {
 }
 
 .form-field-grow {
-  flex: 1 1 240px;
+  flex: 1 1 210px;
+  min-width: 190px;
 }
 
 .form-actions {
