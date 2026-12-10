@@ -178,7 +178,7 @@ function buildAdminWaMessage(details) {
   const fasil = details.fasil || "-";
 
   return [
-    `Halo ${adminName}, permisi mau minta bantuan ruang Zoom alternatif karena Zoom utama pada slot berikut sedang penuh/bentrok (< 3 jam):`,
+    `Halo ${adminName}, permisi mau minta Zoom alternatif karena Zoom utama pada slot berikut sedang penuh/bentrok:`,
     `- Tanggal: ${tanggal}`,
     `- Jam: ${jamMulai} - ${jamSelesai}`,
     `- Program: ${program}`,
@@ -187,7 +187,9 @@ function buildAdminWaMessage(details) {
     `- Kelompok: ${kelompok}`,
     `- Mentor/Narasumber: ${mentor}`,
     `- Fasil/Tim Pembinaan: ${fasil}`,
+    `- Email Akun Zoom: *[WAJIB DIISI SENDIRI DI SINI]*`,
     ``,
+    `🚨*Catatan: mohon isi dulu Email Akun Zoom di atas sebelum mengirim pesan ini*.`,
     `Terima kasih banyak ya ${adminName}.`
   ].join("\n");
 }
@@ -1772,6 +1774,8 @@ function formatActivityPillLabel(item) {
   let progShort = item.program || "";
   if (progLow.includes("prestasi")) progShort = "Prestasi";
   else if (progLow.includes("inspirasi")) progShort = "Inspirasi";
+  else if (progLow.includes("talenta")) progShort = "Talenta";
+  else if (progLow.includes("kipk")) progShort = "KIPK";
   return `${jenis} ${progShort}`.trim();
 }
 
@@ -1807,12 +1811,15 @@ function renderMiniCalendarGrid(filtered) {
     const items = byDay.get(day) || [];
     const hasInternal = items.some((it) => it.conflicts.some((c) => c.type === "internal"));
 
-    // Penanda hanya berupa nama kegiatan + program (tanpa keterangan bentrok di kotak tanggal)
     const uniqueLabels = new Map();
     items.forEach((it) => {
       const label = formatActivityPillLabel(it);
       const progLow = (it.program || "").toLowerCase();
-      const tone = progLow.includes("prestasi") ? "prestasi" : progLow.includes("inspirasi") ? "inspirasi" : "normal";
+      let tone = "normal";
+      if (progLow.includes("prestasi")) tone = "prestasi";
+      else if (progLow.includes("inspirasi")) tone = "inspirasi";
+      else if (progLow.includes("talenta")) tone = "talenta";
+      else if (progLow.includes("kipk")) tone = "kipk";
       if (!uniqueLabels.has(label)) {
         uniqueLabels.set(label, tone);
       }

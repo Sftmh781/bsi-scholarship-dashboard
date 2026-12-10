@@ -742,6 +742,16 @@ select {
   color: var(--info-text);
 }
 
+.cal-pill.talenta {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.cal-pill.kipk {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
 .cal-pill.internal {
   background: var(--danger-bg);
   color: var(--danger-text);
