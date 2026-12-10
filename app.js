@@ -41,7 +41,7 @@ const ZOOM_ROOMS_CONFIG = [
     key: "inspirasi",
     label: "Ruang Zoom Inspirasi",
     zoomId: "Zoom Inspirasi",
-    url: "https://bit.ly/inspirazibsi",
+    url: "https://bit.ly/inspirasibsi",
     matchProgram: (prog) => String(prog || "").toLowerCase().includes("inspirasi")
   }
 ];
