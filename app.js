@@ -17,7 +17,7 @@ const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxjgnGF
 // Ganti `phone` dengan nomor WA aktif (format internasional tanpa '+', misal: "6281234567890")
 const ADMIN_WA_CONFIG = {
   name: "Teh Selly",
-  phone: "6281234567890"
+  phone: "6281222853315"
 };
 
 // Link Form Berita Acara Jotform (wajib diisi fasil setelah sesi)
