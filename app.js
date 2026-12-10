@@ -11,7 +11,7 @@ const DATA_SOURCES = [
 ];
 
 // Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
-const APPS_SCRIPT_WEB_APP_URL = "";
+const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxjgnGFWPQF3HpIUIbFp8Z_RBeC-aODojIe0wT0INaYbtm00Tj3cPpNeQ3c5beLm5Jc/exec";
 
 // Konfigurasi Admin WhatsApp untuk permintaan Zoom Alternatif saat bentrok
 // Ganti `phone` dengan nomor WA aktif (format internasional tanpa '+', misal: "6281234567890")
