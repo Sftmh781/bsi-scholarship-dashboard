@@ -13,6 +13,13 @@ const DATA_SOURCES = [
 // Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
 const APPS_SCRIPT_WEB_APP_URL = "";
 
+// Konfigurasi Admin WhatsApp untuk permintaan Zoom Alternatif saat bentrok
+// Ganti `phone` dengan nomor WA aktif (format internasional tanpa '+', misal: "6281234567890")
+const ADMIN_WA_CONFIG = {
+  name: "Teh Selly",
+  phone: "6281234567890"
+};
+
 // Link Form Berita Acara Jotform (wajib diisi fasil setelah sesi)
 const BERITA_ACARA_FORM_URL = "https://form.jotform.com/263191556707059";
 
@@ -149,6 +156,60 @@ document.getElementById("sessionUpdateForm").addEventListener("submit", handleSe
 document.getElementById("btnCancelUpdateSession").addEventListener("click", closeSessionUpdatePanel);
 
 document.getElementById("btnReload").addEventListener("click", loadAllData);
+
+// --- Helper WhatsApp Admin saat Bentrok ---
+function sanitizeWaPhone(rawPhone) {
+  let digits = String(rawPhone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) digits = "62" + digits.slice(1);
+  return digits;
+}
+
+function buildAdminWaMessage(details) {
+  const adminName = ADMIN_WA_CONFIG.name || "Admin";
+  const program = details.program || "-";
+  const jenisSesi = details.jenisSesi || "-";
+  const temaKelas = details.temaKelas || "-";
+  const kelompok = details.kelompok || "-";
+  const tanggal = details.tanggal || "-";
+  const jamMulai = details.jamMulai || "-";
+  const jamSelesai = details.jamSelesai || "-";
+  const mentor = details.mentor || "-";
+  const fasil = details.fasil || "-";
+
+  return [
+    `Halo ${adminName}, permisi mau minta bantuan ruang Zoom alternatif karena Zoom utama pada slot berikut sedang penuh/bentrok (< 3 jam):`,
+    `- Tanggal: ${tanggal}`,
+    `- Jam: ${jamMulai} - ${jamSelesai}`,
+    `- Program: ${program}`,
+    `- Jenis Sesi: ${jenisSesi}`,
+    `- Tema Kelas: ${temaKelas}`,
+    `- Kelompok: ${kelompok}`,
+    `- Mentor/Narasumber: ${mentor}`,
+    `- Fasil/Tim Pembinaan: ${fasil}`,
+    ``,
+    `Terima kasih banyak ya ${adminName}.`
+  ].join("\n");
+}
+
+function buildAdminWaUrl(details) {
+  const phone = sanitizeWaPhone(ADMIN_WA_CONFIG.phone);
+  const text = encodeURIComponent(buildAdminWaMessage(details));
+  if (!phone) {
+    return `https://wa.me/?text=${text}`;
+  }
+  return `https://wa.me/${phone}?text=${text}`;
+}
+
+function renderAdminWaLinkHtml(details, variant = "feedback") {
+  const adminName = ADMIN_WA_CONFIG.name || "Admin";
+  const url = buildAdminWaUrl(details);
+  const label = `Hubungi ${adminName} via WA ↗`;
+  if (variant === "table") {
+    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link" title="Kirim pesan otomatis ke ${escapeAttr(adminName)} via WhatsApp">${escapeHtml(label)}</a>`;
+  }
+  return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link" style="margin-top: 8px;">${escapeHtml(label)}</a>`;
+}
 
 // --- Helper CSV & Parsing ---
 function withCacheBust(url) {
@@ -1845,6 +1906,18 @@ async function handleFasilScheduleSubmit(event) {
     _sourceProgram: ""
   };
 
+  const waDetails = {
+    program,
+    jenisSesi,
+    temaKelas,
+    kelompok,
+    tanggal: tanggalFormatted,
+    jamMulai: jamMulaiFormatted,
+    jamSelesai: jamSelesaiFormatted,
+    mentor: mentorNarasumber,
+    fasil: fasilTim
+  };
+
   submitBtn.disabled = true;
   try {
     state.calendarRows.push(newRow);
@@ -1857,10 +1930,12 @@ async function handleFasilScheduleSubmit(event) {
     });
 
     if (roomCheck.busy) {
+      const adminName = ADMIN_WA_CONFIG.name || "Admin";
       feedbackEl.innerHTML = `
         <div class="feedback-box warn">
           <strong>Jadwal tersimpan dengan status "${escapeHtml(statusAwal)}" — Butuh Zoom Alternatif (${escapeHtml(butuhZoomAlternatif)}).</strong><br/>
-          Zoom utama pada slot ini sedang penuh/terpakai (&lt; 3 jam dari jam mulai). <strong>Silakan hubungi admin untuk update link zoom alternatif.</strong><br/>
+          Zoom utama pada slot ini sedang penuh/terpakai (&lt; 3 jam dari jam mulai). <strong>Silakan hubungi ${escapeHtml(adminName)} untuk update link zoom alternatif.</strong><br/>
+          ${renderAdminWaLinkHtml(waDetails, "feedback")}<br/>
           <span class="kpi-sub">${escapeHtml(syncRes.message)}</span>
         </div>
       `;
@@ -2071,9 +2146,24 @@ function renderCalendarPage() {
   }
 
   tbody.innerHTML = monthScoped.map((item) => {
-    const zoomAltBadge = item.butuhZoomAlt.toLowerCase() === "ya"
+    const isAltNeeded = item.butuhZoomAlt.toLowerCase() === "ya";
+    const zoomAltBadge = isAltNeeded
       ? `<span class="badge badge-warn">Ya</span>`
       : `<span class="badge badge-ok">${escapeHtml(item.butuhZoomAlt || "Tidak")}</span>`;
+
+    const waTableBtnHtml = isAltNeeded
+      ? renderAdminWaLinkHtml({
+          program: item.program,
+          jenisSesi: item.jenisSesi,
+          temaKelas: item.tema,
+          kelompok: item.kelompok,
+          tanggal: item.tanggalRaw,
+          jamMulai: item.jamMulaiRaw,
+          jamSelesai: item.jamSelesaiRaw,
+          mentor: item.mentorNarasumber,
+          fasil: item.fasilTim
+        }, "table")
+      : "";
 
     const zoomLinkHtml = item.zoomInfo.url
       ? `<a href="${escapeAttr(item.zoomInfo.url)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(item.zoomInfo.text)} ↗</a>`
@@ -2097,7 +2187,12 @@ function renderCalendarPage() {
         <td>${escapeHtml(item.jenisSesi)}</td>
         <td>${escapeHtml(item.tema)}</td>
         <td>${escapeHtml(item.kelompok)}</td>
-        <td>${zoomAltBadge}</td>
+        <td>
+          <div class="action-cell-group">
+            ${zoomAltBadge}
+            ${waTableBtnHtml}
+          </div>
+        </td>
         <td>${zoomLinkHtml}</td>
         <td>${escapeHtml(item.status || "Terjadwal")}</td>
         <td>${recordHtml}</td>

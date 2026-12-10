@@ -530,7 +530,7 @@
         <div class="card fasil-form-card">
           <h3>Input Jadwal Sesi (Khusus Fasil)</h3>
           <p class="hint">
-            <strong>Panduan Pola Mingguan:</strong> biasanya jadwal mentoring berjalan per pekan (misalnya program Prestasi di pekan pertama, lalu penyesuaian jadwal kelompok dengan mentor). Fasil cukup mengisi data sesi di bawah—status awal otomatis <strong>Terjadwal</strong> dan ketersediaan Zoom Utama dicek otomatis.
+            <strong>Panduan Pola Mingguan:</strong> biasanya jadwal mentoring berjalan per pekan (misalnya program Prestasi di pekan pertama, lalu penyesuaian jadwal kelompok dengan mentor). Fasil cukup mengisi data sesi di bawah—status awal otomatis <strong>Terjadwal</strong> dan ketersediaan Zoom Utama dicek otomatis. Jika slot bentrok (<strong>Butuh Zoom Alternatif = Ya</strong>), tautan WhatsApp admin (misalnya <strong>Teh Selly</strong>) dengan pesan otomatis sesuai isian jadwal akan muncul di bawah form dan di baris tabel jadwal sesi.
           </p>
 
           <form id="fasilScheduleForm" class="fasil-form-grid">
@@ -596,6 +596,7 @@
             </div>
           </form>
 
+          <!-- Area feedback otomatis (termasuk tombol WA admin saat jadwal bentrok) -->
           <div id="fasilSubmitFeedback" class="fasil-feedback" aria-live="polite"></div>
         </div>
 
@@ -623,7 +624,7 @@
         <div class="card">
           <h3>Daftar Jadwal Sesi</h3>
           <p class="hint">
-            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong>, <strong>Link Record</strong>, dan <strong>Link Modul</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
+            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong>, <strong>Link Record</strong>, dan <strong>Link Modul</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>. Apabila jadwal terdeteksi <strong>Butuh Zoom Alternatif (Ya)</strong>, tautan langsung ke WhatsApp admin akan tampil pada baris jadwal tersebut dengan format pesan otomatis sesuai data sesi.
           </p>
 
           <div id="sessionUpdatePanel" class="session-update-box is-hidden">
