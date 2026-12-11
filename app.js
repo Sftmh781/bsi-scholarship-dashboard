@@ -178,19 +178,14 @@ function buildAdminWaMessage(details) {
   const fasil = details.fasil || "-";
 
   return [
-    `Halo ${adminName}, permisi mau minta Zoom alternatif karena Zoom utama pada slot berikut sedang penuh/bentrok:`,
+    `Halo ${adminName}, mau minta Zoom alternatif:`,
     `- Tanggal: ${tanggal}`,
     `- Jam: ${jamMulai} - ${jamSelesai}`,
-    `- Program: ${program}`,
-    `- Jenis Sesi: ${jenisSesi}`,
-    `- Tema Kelas: ${temaKelas}`,
-    `- Kelompok: ${kelompok}`,
-    `- Mentor/Narasumber: ${mentor}`,
-    `- Fasil/Tim Pembinaan: ${fasil}`,
     `- Email Akun Zoom: *[WAJIB DIISI SENDIRI DI SINI]*`,
     ``,
-    `🚨*Catatan: mohon isi dulu Email Akun Zoom di atas sebelum mengirim pesan ini*.`,
-    `Terima kasih banyak ya ${adminName}.`
+    `*Catatan: mohon isi dulu Email Akun Zoom di atas sebelum mengirim pesan ini*.`,
+    ``,
+    `Makasih banyak ${adminName}.`
   ].join("\n");
 }
 
