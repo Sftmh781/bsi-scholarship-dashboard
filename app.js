@@ -13,8 +13,8 @@ const DATA_SOURCES = [
   { kind: "talenta", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vT2y_2gkC9LcV_Qv7AMD1lvgPQA0K5MHQLq70vDy1mcBbs5rTZpPV7Jx3vBuGyBwpLtubSBPYzhD_EV/pub?gid=573602249&single=true&output=csv" }
 ];
 
-// Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
-const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxjgnGFWPQF3HpIUIbFp8Z_RBeC-aODojIe0wT0INaYbtm00Tj3cPpNeQ3c5beLm5Jc/exec";
+// URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
+const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycby5TA5c5ne-EpnTpXobiCIXjzVhIqxHyKxJ129BdC-SbRgS-WahESCzBT4XXel9lztq/exec";
 
 // Link Folder Utama Google Drive Pengumpulan Dokumentasi & Materi
 const DRIVE_DOKUMENTASI_ROOT_URL = "https://drive.google.com/drive/folders/1GZQtL8jwIxjgIJjQVNGtB55CgWpBoF3V?usp=sharing";
@@ -300,9 +300,7 @@ function handleDownloadPdfPage(pageKey) {
     if (chart && typeof chart.resize === "function") {
       try {
         chart.resize();
-      } catch (_) {
-        // abaikan jika canvas berada di tab tersembunyi
-      }
+      } catch (_) {}
     }
   });
 
@@ -2106,6 +2104,15 @@ function evaluateSessionCompleteness(item) {
   };
 }
 
+function buildRowMatchKey(row) {
+  const tgl = parseDateKey(getField(row, ["Tanggal"]))?.key || getField(row, ["Tanggal"]).toLowerCase();
+  const jam = String(parseTimeToMinutes(getField(row, ["Jam Mulai"])) ?? getField(row, ["Jam Mulai"])).toLowerCase();
+  const prog = getField(row, ["Program", "Jenis Program", "_sourceProgram"]).toLowerCase();
+  const grp = getField(row, ["Kelompok"]).toLowerCase();
+  const tema = getField(row, ["Tema Kelas"]).toLowerCase();
+  return `${tgl}|${jam}|${prog}|${grp}|${tema}`;
+}
+
 function detectConflicts(rows) {
   const validRows = (rows || []).filter(isValidCalendarRow);
 
@@ -2386,11 +2393,11 @@ async function postToAppsScript(payload) {
   await fetch(APPS_SCRIPT_WEB_APP_URL.trim(), {
     method: "POST",
     mode: "no-cors",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(payload)
   });
 
-  return { synced: true, message: "Data telah dikirim ke Google Spreadsheet (Data Calendar)." };
+  return { synced: true, message: "Payload terkirim ke Web App Google Apps Script (Data Calendar)." };
 }
 
 async function handleFasilScheduleSubmit(event) {
@@ -2431,6 +2438,7 @@ async function handleFasilScheduleSubmit(event) {
   const zoomId = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.zoomId : "");
   const linkZoom = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.url : "");
   const statusAwal = "Terjadwal";
+  const waktuUpdate = new Date().toLocaleString("id-ID");
 
   const newRow = {
     Program: program,
@@ -2457,7 +2465,7 @@ async function handleFasilScheduleSubmit(event) {
     "Kendala Pelaksanaan": "",
     "Action Plan Berikutnya": "",
     "Nama Pengisi": "",
-    "Waktu Update": "",
+    "Waktu Update": waktuUpdate,
     _sourceProgram: ""
   };
 
@@ -2651,12 +2659,17 @@ async function handleSessionRescheduleSubmit(event) {
     return;
   }
 
+  const rowIndex = state.calendarRows.indexOf(targetRow);
   const oldMatch = {
     Tanggal: getField(targetRow, ["Tanggal"]),
     "Jam Mulai": getField(targetRow, ["Jam Mulai"]),
-    Program: getField(targetRow, ["Program"]),
+    "Jam Selesai": getField(targetRow, ["Jam Selesai"]),
+    Program: getField(targetRow, ["Program", "Jenis Program", "_sourceProgram"]),
+    "Jenis Sesi": getSessionTypeValue(targetRow),
     Kelompok: getField(targetRow, ["Kelompok"]),
-    "Tema Kelas": getField(targetRow, ["Tema Kelas"])
+    "Tema Kelas": getField(targetRow, ["Tema Kelas"]),
+    matchKey: buildRowMatchKey(targetRow),
+    rowIndex: rowIndex >= 0 ? rowIndex + 2 : null
   };
 
   const enriched = detectConflicts(state.calendarRows);
@@ -2714,7 +2727,8 @@ async function handleSessionRescheduleSubmit(event) {
       action: "reschedule_schedule",
       sheetName: "Data Calendar",
       match: oldMatch,
-      updates: updatesPayload
+      updates: updatesPayload,
+      row: { ...targetRow, ...updatesPayload }
     });
 
     const waDetails = {
@@ -2776,7 +2790,6 @@ function openSessionUpdatePanel(item) {
   feedbackEl.innerHTML = "";
   metaEl.textContent = `${item.program || "-"} • ${item.jenisSesi || "-"} • ${item.kelompok || "-"} • ${item.tanggalRaw} (${item.jamMulaiRaw} - ${item.jamSelesaiRaw})`;
 
-  // Tampilkan rekomendasi format penamaan ringkas (Mentoring pakai Kelompok, Training pakai Tema)
   const docNames = buildStandardDocNames(item);
   const materiCodeEl = document.getElementById("suggestedMateriName");
   const fotoCodeEl = document.getElementById("suggestedFotoName");
@@ -2831,16 +2844,30 @@ async function handleSessionUpdateSubmit(event) {
   const waktuUpdate = new Date().toLocaleString("id-ID");
   const feedbackEl = document.getElementById("sessionUpdateFeedback");
 
+  const rowIndex = state.calendarRows.indexOf(targetRow);
+  const matchCriteria = {
+    Tanggal: getField(targetRow, ["Tanggal"]),
+    "Jam Mulai": getField(targetRow, ["Jam Mulai"]),
+    "Jam Selesai": getField(targetRow, ["Jam Selesai"]),
+    Program: getField(targetRow, ["Program", "Jenis Program", "_sourceProgram"]),
+    "Jenis Sesi": getSessionTypeValue(targetRow),
+    Kelompok: getField(targetRow, ["Kelompok"]),
+    "Tema Kelas": getField(targetRow, ["Tema Kelas"]),
+    matchKey: buildRowMatchKey(targetRow),
+    rowIndex: rowIndex >= 0 ? rowIndex + 2 : null
+  };
+
   targetRow.Status = newStatus;
   targetRow["Nama Pengisi"] = newNamaPengisi;
   targetRow.Rekord = newLinkRecord;
+  targetRow["Link Record"] = newLinkRecord;
   targetRow["Link Modul"] = newLinkModul;
   targetRow["Link Dokumentasi"] = newLinkDokumentasi;
   targetRow["Realisasi Waktu"] = newRealisasiWaktu;
-  targetRow["Jumlah Peserta Hadir"] = newJumlahHadir;
   targetRow["Media & Alat Bantu"] = newMediaAlat;
   targetRow["Ringkasan Materi"] = newRingkasanMateri;
   targetRow["Highlight Peserta Aktif"] = newHighlightPeserta;
+  targetRow["Jumlah Peserta Hadir"] = newJumlahHadir;
   targetRow["Kendala Pelaksanaan"] = newKendala;
   targetRow["Action Plan Berikutnya"] = newActionPlan;
   targetRow["Waktu Update"] = waktuUpdate;
@@ -2851,6 +2878,7 @@ async function handleSessionUpdateSubmit(event) {
     Status: newStatus,
     "Nama Pengisi": newNamaPengisi,
     Rekord: newLinkRecord,
+    "Link Record": newLinkRecord,
     "Link Modul": newLinkModul,
     "Link Dokumentasi": newLinkDokumentasi,
     "Realisasi Waktu": newRealisasiWaktu,
@@ -2867,14 +2895,9 @@ async function handleSessionUpdateSubmit(event) {
     const syncRes = await postToAppsScript({
       action: "update_session_result",
       sheetName: "Data Calendar",
-      match: {
-        Tanggal: getField(targetRow, ["Tanggal"]),
-        "Jam Mulai": getField(targetRow, ["Jam Mulai"]),
-        Program: getField(targetRow, ["Program"]),
-        Kelompok: getField(targetRow, ["Kelompok"]),
-        "Tema Kelas": getField(targetRow, ["Tema Kelas"])
-      },
-      updates: updatesPayload
+      match: matchCriteria,
+      updates: updatesPayload,
+      row: { ...targetRow, ...updatesPayload }
     });
 
     feedbackEl.innerHTML = `
