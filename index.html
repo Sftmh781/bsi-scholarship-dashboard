@@ -6,258 +6,328 @@
   <title>BSI Scholarship Dashboard</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Sidebar -->
+  <div class="layout">
+    <!-- Sidebar Navigasi -->
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-badge">BSI</div>
-        <div>
-          <div class="brand-title">BSI Scholarship</div>
-          <div class="brand-sub">Monitoring &amp; Report</div>
-        </div>
+        <h2>BSI Scholarship</h2>
+        <p>Monitoring Dashboard</p>
       </div>
 
-      <nav class="nav-list">
-        <button class="nav-item active" data-page="report-awardee">
-          Report Awardee
-        </button>
-        <button class="nav-item" data-page="report-mentor">
-          Report Mentor
-        </button>
-        <button class="nav-item" data-page="monitoring-awardee">
-          Monitoring Awardee
-        </button>
-        <button class="nav-item" data-page="calendar">
-          Calendar
-        </button>
+      <nav class="nav-menu">
+        <button class="nav-item active" data-page="report-awardee">Report Awardee</button>
+        <button class="nav-item" data-page="report-talenta">Report Talenta</button>
+        <button class="nav-item" data-page="report-mentor">Report Mentor</button>
+        <button class="nav-item" data-page="monitoring-awardee">Monitoring Awardee</button>
+        <button class="nav-item" data-page="calendar">Calendar</button>
       </nav>
 
       <div class="sidebar-footer">
-        <button id="btnReload" class="btn-reload">Muat Ulang Data</button>
-        <div id="syncStatus" class="sync-status">Menunggu konfigurasi URL CSV...</div>
+        <button id="btnReload" class="btn-secondary">Muat Ulang Data</button>
+        <div id="syncStatus" class="sync-status">Memuat data...</div>
       </div>
     </aside>
 
-    <!-- Main Content -->
-    <main class="main-content">
-      <!-- PAGE 1: REPORT AWARDEE -->
+    <!-- Konten Utama -->
+    <main class="content">
+      <!-- Header Khusus Cetak PDF (hanya tampil saat window.print()) -->
+      <div id="printReportHeader" class="print-only">
+        <h2 id="printReportTitle">Laporan BSI Scholarship</h2>
+        <p id="printReportMeta"></p>
+      </div>
+
+      <!-- ===================== PAGE 1: REPORT AWARDEE ===================== -->
       <section id="page-report-awardee" class="page active">
         <header class="page-header">
           <div>
-            <h1>Report Awardee BSI Scholarship</h1>
-            <p>Pemetaan kondisi terkini, progres skripsi, kesiapan karier, tantangan, dan kebutuhan skill awardee</p>
+            <h1>Report Awardee</h1>
+            <p class="subtitle">Ringkasan profil, kesiapan karier, dan rencana masa depan awardee BSI Scholarship.</p>
           </div>
-          <div class="filter-row">
-            <div class="filter-group">
-              <label for="awardeeProgramFilter">Jenis Program</label>
-              <select id="awardeeProgramFilter">
-                <option value="ALL">Semua Program</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="awardeeUnivFilter">Universitas</label>
-              <select id="awardeeUnivFilter">
-                <option value="ALL">Semua Universitas</option>
-              </select>
-            </div>
-            <div class="filter-group" id="awardeeGroupFilterWrap">
-              <label for="awardeeGroupFilter">Kelompok</label>
-              <select id="awardeeGroupFilter">
-                <option value="ALL">Semua Kelompok</option>
-              </select>
-            </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn-download-pdf" data-print-page="report-awardee">Download PDF</button>
           </div>
         </header>
+
+        <div class="filters-bar">
+          <label>
+            Program
+            <select id="awardeeProgramFilter">
+              <option value="ALL">Semua Program</option>
+            </select>
+          </label>
+          <label>
+            Universitas
+            <select id="awardeeUnivFilter">
+              <option value="ALL">Semua Universitas</option>
+            </select>
+          </label>
+          <label id="awardeeGroupFilterWrap" class="is-hidden">
+            Kelompok
+            <select id="awardeeGroupFilter">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </label>
+        </div>
 
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Total Awardee</div>
             <div id="kpiTotalAwardee" class="kpi-value">0</div>
-            <div id="kpiTotalSub" class="kpi-sub">Filter: Semua Program</div>
+            <div id="kpiTotalSub" class="kpi-sub">-</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Assessment Minat &amp; Bakat</div>
+            <div class="kpi-label">Asesmen Minat Bakat</div>
             <div id="kpiMinat" class="kpi-value">0</div>
             <div id="kpiMinatSub" class="kpi-sub">0% dari total</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Assessment Kompetensi</div>
+            <div class="kpi-label">Asesmen Kompetensi</div>
             <div id="kpiKompetensi" class="kpi-value">0</div>
             <div id="kpiKompetensiSub" class="kpi-sub">0% dari total</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">IDP</div>
+            <div class="kpi-label">Pengisian IDP</div>
             <div id="kpiIdp" class="kpi-value">0</div>
             <div id="kpiIdpSub" class="kpi-sub">0% dari total</div>
           </div>
         </div>
 
-        <div class="card insight-banner">
-          <h3>Ringkasan Insight Utama</h3>
-          <div id="awardeeInsightCards" class="insight-grid">
-            <div class="empty-note">Memuat ringkasan insight...</div>
-          </div>
-        </div>
+        <div id="awardeeInsightCards" class="insight-grid"></div>
 
-        <h2 class="section-divider">Kondisi Terkini, Progres Skripsi &amp; Pengalaman</h2>
-        <div class="charts-grid">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Aktivitas Awardee Saat Ini</h3>
-            <div class="chart-box chart-box-med">
-              <canvas id="chartAktivitas"></canvas>
-            </div>
+            <h3>Aktivitas Saat Ini</h3>
+            <div class="chart-box"><canvas id="chartAktivitas"></canvas></div>
           </div>
           <div class="card">
             <h3>Progres Penyusunan Skripsi</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartSkripsi"></canvas>
-            </div>
-          </div>
-          <div class="card">
-            <h3>Pengalaman Awardee BSI Scholarship</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartPengalaman"></canvas>
-            </div>
-          </div>
-          <div class="card">
-            <h3>Top 10 Sebaran Universitas</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartUniversitas"></canvas>
-            </div>
+            <div class="chart-box"><canvas id="chartSkripsi"></canvas></div>
           </div>
         </div>
 
-        <h2 class="section-divider">Kesiapan Karier, CV, LinkedIn &amp; Sertifikasi</h2>
-        <div class="charts-grid single-wide">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Status Kesiapan Persiapan Karier Awardee</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartKesiapan"></canvas>
-            </div>
+            <h3>Pengalaman Awardee</h3>
+            <div class="chart-box"><canvas id="chartPengalaman"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Top 10 Universitas</h3>
+            <div class="chart-box"><canvas id="chartUniversitas"></canvas></div>
           </div>
         </div>
 
-        <h2 class="section-divider">Rencana Karier, Tantangan &amp; Skill Digital</h2>
-        <div class="charts-grid">
+        <div class="card">
+          <h3>Kesiapan Memasuki Dunia Kerja</h3>
+          <div class="chart-box tall"><canvas id="chartKesiapan"></canvas></div>
+        </div>
+
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Rencana Karier Awardee</h3>
-            <div class="chart-box chart-box-med">
-              <canvas id="chartKarier"></canvas>
-            </div>
+            <h3>Rencana Karier</h3>
+            <div class="chart-box"><canvas id="chartKarier"></canvas></div>
           </div>
           <div class="card">
-            <h3>Industri / Bidang Diminati</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartIndustri"></canvas>
-            </div>
+            <h3>Bidang / Industri Diminati</h3>
+            <div class="chart-box"><canvas id="chartIndustri"></canvas></div>
           </div>
+        </div>
+
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Tantangan Terbesar Dalam Memasuki Dunia Karier</h3>
-            <div class="chart-box chart-box-tall">
-              <canvas id="chartTantangan"></canvas>
-            </div>
+            <h3>Tantangan Memasuki Dunia Karier</h3>
+            <div class="chart-box"><canvas id="chartTantangan"></canvas></div>
           </div>
           <div class="card">
             <h3>Tujuan Utama Dalam Pekerjaan</h3>
-            <div class="chart-box chart-box-med">
-              <canvas id="chartTujuan"></canvas>
-            </div>
+            <div class="chart-box"><canvas id="chartTujuan"></canvas></div>
+          </div>
+        </div>
+
+        <div class="chart-grid-2">
+          <div class="card">
+            <h3>Klaster Skill Digital Diminati</h3>
+            <div class="chart-box"><canvas id="chartSkillDigital"></canvas></div>
           </div>
           <div class="card">
-            <h3>Skill Digital Yang Ingin Dipelajari</h3>
-            <div class="chart-box chart-box-med">
-              <canvas id="chartSkillDigital"></canvas>
-            </div>
-          </div>
-          <div class="card">
-            <h3>Klaster Target Perusahaan &amp; Posisi Diharapkan</h3>
-            <div id="topTargetBox" class="target-list-wrap">
-              <div class="empty-note">Memuat klaster target perusahaan &amp; posisi...</div>
-            </div>
+            <h3>Klaster Target Perusahaan &amp; Posisi</h3>
+            <div id="topTargetBox" class="target-grid"></div>
           </div>
         </div>
       </section>
 
-      <!-- PAGE 2: REPORT MENTOR -->
-      <section id="page-report-mentor" class="page">
+      <!-- ===================== PAGE 2: REPORT TALENTA ===================== -->
+      <section id="page-report-talenta" class="page">
         <header class="page-header">
           <div>
-            <h1>Report Mentor &amp; Evaluasi Sesi</h1>
-            <p>Penilaian awardee, penilaian &amp; berita acara fasil, serta feedback training</p>
+            <h1>Report Talenta</h1>
+            <p class="subtitle">Sebaran profil, prestasi, kemampuan bahasa, minat bidang karier, dan kebutuhan skill peserta Talenta.</p>
           </div>
-          <div class="filter-row">
-            <div class="filter-group">
-              <label for="mentorProgramFilter">Jenis Program</label>
-              <select id="mentorProgramFilter">
-                <option value="ALL">Semua Program</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="mentorGroupFilter">Kelompok</label>
-              <select id="mentorGroupFilter">
-                <option value="ALL">Semua Kelompok</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="mentorClassFilter">Kelas Pembinaan</label>
-              <select id="mentorClassFilter">
-                <option value="ALL">Semua Kelas</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="mentorNameFilter">Nama Mentor</label>
-              <select id="mentorNameFilter">
-                <option value="ALL">Semua Mentor</option>
-              </select>
-            </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn-download-pdf" data-print-page="report-talenta">Download PDF</button>
           </div>
         </header>
 
+        <div class="filters-bar">
+          <label>
+            Jenis Program
+            <select id="talentaProgramFilter">
+              <option value="ALL">Semua Program</option>
+            </select>
+          </label>
+          <label>
+            Provinsi
+            <select id="talentaProvinsiFilter">
+              <option value="ALL">Semua Provinsi</option>
+            </select>
+          </label>
+          <label>
+            Universitas
+            <select id="talentaUnivFilter">
+              <option value="ALL">Semua Universitas</option>
+            </select>
+          </label>
+        </div>
+
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-label">Skor Penilaian Awardee</div>
+            <div class="kpi-label">Total Peserta Talenta</div>
+            <div id="kpiTotalTalenta" class="kpi-value">0</div>
+            <div id="kpiTalentaSub" class="kpi-sub">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Jumlah Universitas</div>
+            <div id="kpiTalentaUnivCount" class="kpi-value">0</div>
+            <div class="kpi-sub">Perguruan tinggi</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Jumlah Provinsi</div>
+            <div id="kpiTalentaProvCount" class="kpi-value">0</div>
+            <div class="kpi-sub">Sebaran wilayah</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Bahasa Dominan</div>
+            <div id="kpiTalentaTopBahasa" class="kpi-value">-</div>
+            <div id="kpiTalentaTopBahasaSub" class="kpi-sub">0 awardee menguasai</div>
+          </div>
+        </div>
+
+        <div class="chart-grid-2">
+          <div class="card">
+            <h3>Sebaran Jenis Kelamin</h3>
+            <div class="chart-box"><canvas id="chartTalentaGender"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Top 15 Universitas</h3>
+            <div class="chart-box"><canvas id="chartTalentaUniv"></canvas></div>
+          </div>
+        </div>
+
+        <div class="chart-grid-2">
+          <div class="card">
+            <h3>Sebaran Provinsi</h3>
+            <div class="chart-box"><canvas id="chartTalentaProvinsi"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Prestasi</h3>
+            <div class="chart-box"><canvas id="chartTalentaPrestasi"></canvas></div>
+          </div>
+        </div>
+
+        <div class="chart-grid-2">
+          <div class="card">
+            <h3>Kemampuan Bahasa</h3>
+            <div class="chart-box"><canvas id="chartTalentaBahasa"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Bidang Karier Diminati</h3>
+            <div class="chart-box"><canvas id="chartTalentaBidangKarir"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Skill yang Ingin Dimiliki</h3>
+          <div class="chart-box tall"><canvas id="chartTalentaSkill"></canvas></div>
+        </div>
+      </section>
+
+      <!-- ===================== PAGE 3: REPORT MENTOR ===================== -->
+      <section id="page-report-mentor" class="page">
+        <header class="page-header">
+          <div>
+            <h1>Report Mentor</h1>
+            <p class="subtitle">Evaluasi performa mentor dari sisi awardee, penilaian fasil, berita acara, dan sesi training.</p>
+          </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn-download-pdf" data-print-page="report-mentor">Download PDF</button>
+          </div>
+        </header>
+
+        <div class="filters-bar">
+          <label>
+            Program
+            <select id="mentorProgramFilter">
+              <option value="ALL">Semua Program</option>
+            </select>
+          </label>
+          <label>
+            Kelompok
+            <select id="mentorGroupFilter">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </label>
+          <label>
+            Kelas
+            <select id="mentorClassFilter">
+              <option value="ALL">Semua Kelas</option>
+            </select>
+          </label>
+          <label>
+            Nama Mentor
+            <select id="mentorNameFilter">
+              <option value="ALL">Semua Mentor</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Rata-Rata Skor (Awardee)</div>
             <div id="kpiAwardeeMentorScore" class="kpi-value">0%</div>
-            <div id="kpiAwardeeMentorSub" class="kpi-sub">Rekap penilaian awardee</div>
+            <div id="kpiAwardeeMentorSub" class="kpi-sub">0 mentor terpantau</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Skor Penilaian Fasil</div>
+            <div class="kpi-label">Rata-Rata Skor (Fasil)</div>
             <div id="kpiFasilMentorScore" class="kpi-value">0%</div>
-            <div id="kpiFasilMentorSub" class="kpi-sub">Rekap penilaian fasil</div>
+            <div id="kpiFasilMentorSub" class="kpi-sub">0 rekap fasil</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Respon Feedback Mentoring</div>
+            <div class="kpi-label">Respon Mentoring</div>
             <div id="kpiMentoringCount" class="kpi-value">0</div>
-            <div id="kpiMentoringSub" class="kpi-sub">Baris data mentah</div>
+            <div class="kpi-sub">Feedback awardee</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Berita Acara &amp; Rekap Feedback</div>
+            <div class="kpi-label">Berita Acara Terisi</div>
             <div id="kpiBeritaAcaraCount" class="kpi-value">0</div>
-            <div id="kpiBeritaAcaraSub" class="kpi-sub">0 berita acara • 0 rekap</div>
+            <div id="kpiBeritaAcaraSub" class="kpi-sub">0 rekap</div>
           </div>
         </div>
 
-        <!-- BAGIAN 1: PENILAIAN AWARDEE -->
-        <h2 class="section-divider">1. Report Kelas Mentoring</h2>
-        <div class="charts-grid">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Skor Penilaian Awardee per Mentor (%)</h3>
-            <div id="mentorAwardeeBarBox" class="chart-box chart-box-mentor">
-              <canvas id="chartMentorAwardeeScores"></canvas>
-            </div>
+            <h3>Skor Mentor Menurut Awardee (%)</h3>
+            <div id="mentorAwardeeBarBox" class="chart-box"><canvas id="chartMentorAwardeeScores"></canvas></div>
           </div>
           <div class="card">
-            <h3>Rata-Rata Skor Awardee per Kelas Pembinaan (%)</h3>
-            <div id="classAwardeeBarBox" class="chart-box chart-box-mentor">
-              <canvas id="chartClassAwardeeScores"></canvas>
-            </div>
+            <h3>Skor Kelas Menurut Awardee (%)</h3>
+            <div id="classAwardeeBarBox" class="chart-box"><canvas id="chartClassAwardeeScores"></canvas></div>
           </div>
         </div>
 
-        <div class="card mentor-table-card">
-          <h3>Tabel Penilaian Awardee per Mentor</h3>
+        <div class="card">
+          <h3>Rincian Penilaian Awardee per Mentor</h3>
           <div class="table-wrap">
             <table>
               <thead>
@@ -265,132 +335,127 @@
                   <th>Nama Mentor</th>
                   <th>Program</th>
                   <th>Kelompok</th>
-                  <th>Kenyamanan Berbagi &amp; Bertanya</th>
-                  <th>Dorongan Keaktifan Diskusi</th>
-                  <th>Kesesuaian Kompetensi Mentor</th>
-                  <th>Manfaat Pemahaman &amp; Wawasan Baru</th>
-                  <th>Responsivitas Fasilitator</th>
-                  <th>Skor Keseluruhan</th>
+                  <th>Kenyamanan</th>
+                  <th>Dorongan</th>
+                  <th>Kesesuaian</th>
+                  <th>Manfaat</th>
+                  <th>Responsivitas</th>
+                  <th>Skor Total</th>
                 </tr>
               </thead>
-              <tbody id="mentorAwardeeTableBody">
-                <tr>
-                  <td colspan="9" class="empty-cell">Menunggu data penilaian awardee...</td>
-                </tr>
-              </tbody>
+              <tbody id="mentorAwardeeTableBody"></tbody>
             </table>
           </div>
         </div>
 
-        <!-- BAGIAN 2: PENILAIAN & BERITA ACARA FASIL -->
-        <h2 class="section-divider">2. Report &amp; Berita Acara Fasil</h2>
-        <div class="card mentor-table-card">
-          <h3>Tabel Penilaian Fasil</h3>
+        <div class="card">
+          <h3>Rincian Penilaian Fasil &amp; Berita Acara</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Nama Mentor</th>
-                  <th>Kelas Pembinaan</th>
+                  <th>Kelas</th>
                   <th>Program</th>
-                  <th>Fasil</th>
-                  <th>Komitmen Kesiapan Mentor</th>
-                  <th>Memfasilitasi Diskusi</th>
-                  <th>Membangun Hubungan</th>
-                  <th>Relevansi &amp; Kualitas Arahan</th>
+                  <th>Nama Fasil</th>
+                  <th>Komitmen</th>
+                  <th>Fasilitasi</th>
+                  <th>Hubungan</th>
+                  <th>Relevansi</th>
                   <th>Berita Acara</th>
                 </tr>
               </thead>
-              <tbody id="fasilTableBody">
-                <tr>
-                  <td colspan="9" class="empty-cell">Menunggu data penilaian fasil...</td>
-                </tr>
-              </tbody>
+              <tbody id="fasilTableBody"></tbody>
             </table>
           </div>
         </div>
 
-        <!-- BAGIAN 3: FEEDBACK TRAINING & PENILAIAN -->
-        <h2 class="section-divider">3. Report Kelas Training</h2>
-        <div class="card">
-          <h3>Feedback Training per Kelas / Sesi</h3>
-          <div class="kpi-sub" style="margin-bottom: 10px;">
-            Total Respon Feedback Training: <strong id="kpiTrainingCount">0</strong> | Rekap Feedback: <strong id="kpiRekapFeedbackCount">0</strong>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Respon Training</div>
+            <div id="kpiTrainingCount" class="kpi-value">0</div>
           </div>
-          <div id="trainingVolumeBox" class="chart-box">
-            <canvas id="chartTrainingVolume"></canvas>
+          <div class="kpi-card">
+            <div class="kpi-label">Baris Rekap Feedback</div>
+            <div id="kpiRekapFeedbackCount" class="kpi-value">0</div>
           </div>
         </div>
 
-        <div class="charts-grid single-wide" style="margin-top: 16px;">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3>Penilaian Rata-Rata Feedback Training</h3>
-            <div class="chart-box">
-              <canvas id="chartTrainingScores"></canvas>
-            </div>
+            <h3>Volume Respon Training per Kelas</h3>
+            <div id="trainingVolumeBox" class="chart-box"><canvas id="chartTrainingVolume"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Rata-Rata Indikator Training</h3>
+            <div class="chart-box"><canvas id="chartTrainingScores"></canvas></div>
           </div>
         </div>
       </section>
 
-      <!-- PAGE 3: MONITORING AWARDEE -->
+      <!-- ===================== PAGE 4: MONITORING AWARDEE ===================== -->
       <section id="page-monitoring-awardee" class="page">
         <header class="page-header">
           <div>
             <h1>Monitoring Awardee</h1>
-            <p>Rekap kehadiran, penugasan, dan keaktifan per kelas pembinaan, kelompok, dan universitas</p>
+            <p class="subtitle">Pantauan persentase kehadiran, keaktifan, penyelesaian tugas, serta peringkat peserta dan kampus.</p>
           </div>
-          <div class="filter-row">
-            <div class="filter-group">
-              <label for="monProgramFilter">Jenis Program</label>
-              <select id="monProgramFilter">
-                <option value="ALL">Semua Program</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="monSessionFilter">Jenis Sesi</label>
-              <select id="monSessionFilter">
-                <option value="ALL">Semua Jenis Sesi</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="monUnivFilter">Universitas</label>
-              <select id="monUnivFilter">
-                <option value="ALL">Semua Universitas</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="monGroupFilter">Kelompok</label>
-              <select id="monGroupFilter">
-                <option value="ALL">Semua Kelompok</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="monClassFilter">Kelas Pembinaan</label>
-              <select id="monClassFilter">
-                <option value="ALL">Semua Kelas</option>
-              </select>
-            </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn-download-pdf" data-print-page="monitoring-awardee">Download PDF</button>
           </div>
         </header>
+
+        <div class="filters-bar">
+          <label>
+            Program
+            <select id="monProgramFilter">
+              <option value="ALL">Semua Program</option>
+            </select>
+          </label>
+          <label>
+            Jenis Sesi
+            <select id="monSessionFilter">
+              <option value="ALL">Semua Jenis Sesi</option>
+            </select>
+          </label>
+          <label>
+            Universitas
+            <select id="monUnivFilter">
+              <option value="ALL">Semua Universitas</option>
+            </select>
+          </label>
+          <label>
+            Kelompok
+            <select id="monGroupFilter">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </label>
+          <label>
+            Kelas
+            <select id="monClassFilter">
+              <option value="ALL">Semua Kelas</option>
+            </select>
+          </label>
+        </div>
 
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Rata-Rata Kehadiran</div>
             <div id="kpiMonHadir" class="kpi-value">0%</div>
-            <div id="kpiMonHadirSub" class="kpi-sub">Dari data monitoring</div>
+            <div class="kpi-sub">Dari data monitoring</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Rata-Rata Keaktifan</div>
             <div id="kpiMonKeaktifan" class="kpi-value">0%</div>
-            <div id="kpiMonKeaktifanSub" class="kpi-sub">On cam &amp; partisipasi</div>
+            <div class="kpi-sub">On cam &amp; partisipasi</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Rata-Rata Penugasan</div>
             <div id="kpiMonPenugasan" class="kpi-value">0%</div>
-            <div id="kpiMonPenugasanSub" class="kpi-sub">Penyelesaian tugas</div>
+            <div class="kpi-sub">Penyelesaian tugas</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Rata-Rata Skor Akhir</div>
+            <div class="kpi-label">Rata-Rata Skor Total</div>
             <div id="kpiMonSkor" class="kpi-value">0%</div>
             <div id="kpiMonBarisSub" class="kpi-sub">0 baris data</div>
           </div>
@@ -398,14 +463,12 @@
 
         <div class="card">
           <h3>Kurva Monitoring (% Hadir, % Keaktifan, % Penugasan per Kelas)</h3>
-          <div id="monCurveBox" class="chart-box chart-box-tall">
-            <canvas id="chartMonKurva"></canvas>
-          </div>
+          <div id="monCurveBox" class="chart-box"><canvas id="chartMonKurva"></canvas></div>
         </div>
 
-        <div class="charts-grid ranking-grid">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3 class="title-good">Top 10 Peserta Paling Aktif</h3>
+            <h3>Top 10 Peserta Paling Aktif</h3>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -416,14 +479,12 @@
                     <th>Skor (%)</th>
                   </tr>
                 </thead>
-                <tbody id="topPesertaAktifBody">
-                  <tr><td colspan="4" class="empty-cell">Belum ada data</td></tr>
-                </tbody>
+                <tbody id="topPesertaAktifBody"></tbody>
               </table>
             </div>
           </div>
           <div class="card">
-            <h3 class="title-warn">Top 10 Peserta Kurang Aktif</h3>
+            <h3>Top 10 Peserta Kurang Aktif</h3>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -434,236 +495,289 @@
                     <th>Skor (%)</th>
                   </tr>
                 </thead>
-                <tbody id="topPesertaKurangBody">
-                  <tr><td colspan="4" class="empty-cell">Belum ada data</td></tr>
-                </tbody>
+                <tbody id="topPesertaKurangBody"></tbody>
               </table>
             </div>
           </div>
         </div>
 
-        <div class="charts-grid ranking-grid">
+        <div class="chart-grid-2">
           <div class="card">
-            <h3 class="title-good">Top 5 Kampus Paling Aktif</h3>
+            <h3>Top 5 Kampus Paling Aktif</h3>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Kampus</th>
+                    <th>Universitas</th>
                     <th>Skor (%)</th>
                   </tr>
                 </thead>
-                <tbody id="topKampusAktifBody">
-                  <tr><td colspan="3" class="empty-cell">Belum ada data</td></tr>
-                </tbody>
+                <tbody id="topKampusAktifBody"></tbody>
               </table>
             </div>
           </div>
           <div class="card">
-            <h3 class="title-warn">Top 5 Kampus Kurang Aktif</h3>
+            <h3>Top 5 Kampus Kurang Aktif</h3>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Kampus</th>
+                    <th>Universitas</th>
                     <th>Skor (%)</th>
                   </tr>
                 </thead>
-                <tbody id="topKampusKurangBody">
-                  <tr><td colspan="3" class="empty-cell">Belum ada data</td></tr>
-                </tbody>
+                <tbody id="topKampusKurangBody"></tbody>
               </table>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- PAGE 4: CALENDAR -->
+      <!-- ===================== PAGE 5: CALENDAR ===================== -->
       <section id="page-calendar" class="page">
         <header class="page-header">
           <div>
-            <h1>Calendar Timeline &amp; Deteksi Bentrok</h1>
-            <p>Jadwal sesi program, ketersediaan ruang Zoom, input jadwal fasil, info lintas program, dan pengecekan bentrok (&lt; 3 jam dalam satu program)</p>
+            <h1>Calendar &amp; Jadwal Sesi</h1>
+            <p class="subtitle">Pengelolaan jadwal, deteksi bentrok ruang Zoom, pelaporan hasil, berita acara terintegrasi, dan penjadwalan ulang (reschedule).</p>
           </div>
-          <div class="filter-row">
-            <div class="filter-group">
-              <label for="calendarProgramFilter">Program</label>
-              <select id="calendarProgramFilter">
-                <option value="ALL">Semua Program</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="calendarSessionFilter">Jenis Sesi</label>
-              <select id="calendarSessionFilter">
-                <option value="ALL">Semua Jenis Sesi</option>
-              </select>
-            </div>
-            <div class="filter-group">
-              <label for="calendarMonthFilter">Bulan</label>
-              <select id="calendarMonthFilter">
-                <option value="ALL">Semua Bulan</option>
-              </select>
-            </div>
-            <div class="filter-group" id="calendarGroupFilterWrap">
-              <label for="calendarGroupFilter">Kelompok</label>
-              <select id="calendarGroupFilter">
-                <option value="ALL">Semua Kelompok</option>
-              </select>
-            </div>
+          <div class="header-actions no-print">
+            <button type="button" class="btn-download-pdf" data-print-page="calendar">Download PDF</button>
           </div>
         </header>
 
-        <!-- Panel List Ruang Zoom (Inspirasi & Prestasi) -->
-        <div class="card zoom-rooms-card">
-          <h3>Status Ruang Zoom Utama (Inspirasi &amp; Prestasi)</h3>
-          <p class="hint">
-            Mengacu pada tanggal &amp; jam mulai sesi yang sedang dipilih di form/filter (selisih &lt; 3 jam dari jam mulai sesi terdeteksi bentrok dianggap terpakai pada slot tersebut). Jika sudah kepakai, gunakan Zoom Alternatif.
-          </p>
-          <div id="zoomRoomList" class="zoom-rooms-grid">
-            <div class="empty-note">Memuat status ruang Zoom...</div>
-          </div>
+        <div class="filters-bar">
+          <label>
+            Program
+            <select id="calendarProgramFilter">
+              <option value="ALL">Semua Program</option>
+            </select>
+          </label>
+          <label>
+            Jenis Sesi
+            <select id="calendarSessionFilter">
+              <option value="ALL">Semua Jenis Sesi</option>
+            </select>
+          </label>
+          <label>
+            Bulan
+            <select id="calendarMonthFilter">
+              <option value="ALL">Semua Bulan</option>
+            </select>
+          </label>
+          <label id="calendarGroupFilterWrap" class="is-hidden">
+            Kelompok
+            <select id="calendarGroupFilter">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </label>
         </div>
 
-        <!-- Form Input Jadwal Fasil & Panduan Pola Mingguan -->
-        <div class="card fasil-form-card">
-          <h3>Input Jadwal Sesi (Khusus Fasil)</h3>
-          <p class="hint">
-            <strong>Panduan Pola Mingguan:</strong> biasanya jadwal mentoring berjalan per pekan (misalnya program Prestasi di pekan pertama, lalu penyesuaian jadwal kelompok dengan mentor). Fasil cukup mengisi data sesi di bawah—status awal otomatis <strong>Terjadwal</strong> dan ketersediaan Zoom Utama dicek otomatis. Jika slot bentrok (<strong>Butuh Zoom Alternatif = Ya</strong>), tautan WhatsApp admin (misalnya <strong>Teh Selly</strong>) dengan pesan otomatis sesuai isian jadwal akan muncul di bawah form dan di baris tabel jadwal sesi.
-          </p>
-
-          <form id="fasilScheduleForm" class="fasil-form-grid">
-            <div class="form-field">
-              <label for="fasilProgram">Program</label>
-              <select id="fasilProgram" required>
-                <option value="">-- Pilih Program --</option>
-                <option value="BSI Prestasi Eksisting">BSI Prestasi Eksisting</option>
-                <option value="BSI Inspirasi Eksisting">BSI Inspirasi Eksisting</option>
-                <option value="BSI Inspirasi Eksisting">BSI Talenta</option>
-                <option value="BSI Inspirasi Eksisting">BSI KIPK</option>
-              </select>
-            </div>
-
-            <div class="form-field">
-              <label for="fasilJenisSesi">Jenis Sesi</label>
-              <select id="fasilJenisSesi" required>
-                <option value="Mentoring">Mentoring</option>
-                <option value="Training">Training</option>
-              </select>
-            </div>
-
-            <div class="form-field">
-              <label for="fasilTemaKelas">Tema Kelas</label>
-              <input id="fasilTemaKelas" type="text" placeholder="Contoh: Mentor Introduction" required />
-            </div>
-
-            <div class="form-field">
-              <label for="fasilKelompok">Kelompok</label>
-              <input id="fasilKelompok" type="text" placeholder="Contoh: Kelompok 1" required />
-            </div>
-
-            <div class="form-field">
-              <label for="fasilTanggal">Tanggal</label>
-              <input id="fasilTanggal" type="date" required />
-            </div>
-
-            <div class="form-field">
-              <label for="fasilJamMulai">Jam Mulai</label>
-              <input id="fasilJamMulai" type="time" required />
-            </div>
-
-            <div class="form-field">
-              <label for="fasilJamSelesai">Jam Selesai</label>
-              <input id="fasilJamSelesai" type="time" required />
-            </div>
-
-            <div class="form-field">
-              <label for="fasilTimPembinaan">Fasil/Tim Pembinaan</label>
-              <input id="fasilTimPembinaan" type="text" placeholder="Nama Fasil / Tim Pembinaan" required />
-            </div>
-
-            <div class="form-field form-field-wide">
-              <label for="fasilMentorNarasumber">Mentor/Narasumber</label>
-              <input id="fasilMentorNarasumber" type="text" placeholder="Nama Mentor / Narasumber" required />
-            </div>
-
-            <div class="form-actions form-field-wide">
-              <button type="submit" id="btnSubmitFasilSchedule" class="btn-primary">
-                Simpan Jadwal
-              </button>
-              <button type="reset" id="btnResetFasilSchedule" class="btn-secondary">
-                Reset Form
-              </button>
-            </div>
-          </form>
-
-          <!-- Area feedback otomatis (termasuk tombol WA admin saat jadwal bentrok) -->
-          <div id="fasilSubmitFeedback" class="fasil-feedback" aria-live="polite"></div>
-        </div>
-
-        <!-- Penanda Kalender Bulanan -->
-        <div class="card calendar-grid-card">
-          <h3>Penanda Kalender Bulanan</h3>
-          <div class="calendar-weekdays">
-            <div>Min</div><div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
-          </div>
-          <div id="miniCalendarGrid" class="calendar-days"></div>
-        </div>
-
-        <!-- Peringatan Bentrok & Info Lintas Program -->
-        <div class="card conflict-panel">
-          <h3>Peringatan Bentrok Jadwal &amp; Info Lintas Program</h3>
-          <p class="hint">
-            <strong>Aturan Deteksi:</strong> jadwal pada tanggal yang sama yang waktunya beririsan atau memiliki selisih waktu kurang dari 3 jam (&lt; 180 menit) antar sesi dalam satu program akan ditandai agar pemakaian Zoom / Zoom Alternatif diperhatikan.
-          </p>
-          <div id="conflictList" class="conflict-list">
-            <div class="empty-note">Belum ada data jadwal dimuat.</div>
-          </div>
-        </div>
-
-        <!-- Daftar Jadwal Sesi + Update Status, Link Record, Link Modul & Berita Acara -->
-        <div class="card">
-          <h3>Daftar Jadwal Sesi</h3>
-          <p class="hint">
-            Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui <strong>Status</strong>, <strong>Link Record</strong>, dan <strong>Link Modul</strong>, serta fasil <strong>wajib mengisi Berita Acara</strong> melalui <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>. Apabila jadwal terdeteksi <strong>Butuh Zoom Alternatif (Ya)</strong>, tautan langsung ke WhatsApp admin akan tampil pada baris jadwal tersebut dengan format pesan otomatis sesuai data sesi.
-          </p>
-
-          <div id="sessionUpdatePanel" class="session-update-box is-hidden">
-            <h4>Update Status, Link Record &amp; Link Modul Sesi</h4>
-            <div id="updateSessionMeta" class="kpi-sub" style="margin-bottom: 10px;"></div>
-            <div class="feedback-box info" style="margin-bottom: 12px;">
-              <strong>Wajib Diisi Fasil:</strong> Setelah sesi selesai, pastikan Anda sudah mengisi Berita Acara melalui link berikut:
-              <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="zoom-link">Isi Form Berita Acara ↗</a>
-            </div>
-            <form id="sessionUpdateForm" class="update-form-row">
-              <div class="form-field">
-                <label for="updateStatusSelect">Status</label>
-                <select id="updateStatusSelect" required>
-                  <option value="Terjadwal">Terjadwal</option>
-                  <option value="Terlaksana">Terlaksana</option>
-                  <option value="Reschedule">Reschedule</option>
+        <div class="chart-grid-2">
+          <!-- Form Input Jadwal Baru -->
+          <div class="card">
+            <h3>Tambah Jadwal Sesi Baru</h3>
+            <form id="fasilScheduleForm" class="form-grid">
+              <label>
+                Program
+                <select id="fasilProgram" required>
+                  <option value="">-- Pilih Program --</option>
+                  <option value="BSI Prestasi Eksisting">BSI Prestasi Eksisting</option>
+                  <option value="BSI Inspirasi Eksisting">BSI Inspirasi Eksisting</option>
+                  <option value="BSI Talenta">BSI Talenta</option>
+                  <option value="BSI KIPK">BSI KIPK</option>
                 </select>
-              </div>
-              <div class="form-field form-field-grow">
-                <label for="updateLinkRecordInput">Link Record</label>
-                <input id="updateLinkRecordInput" type="url" placeholder="https://..." />
-              </div>
-              <div class="form-field form-field-grow">
-                <label for="updateLinkModulInput">Link Modul</label>
-                <input id="updateLinkModulInput" type="url" placeholder="https://..." />
-              </div>
-              <div class="form-actions">
-                <button type="submit" class="btn-primary">Simpan Update</button>
-                <a href="https://form.jotform.com/263191556707059" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none;">
-                  Isi Berita Acara ↗
-                </a>
-                <button type="button" id="btnCancelUpdateSession" class="btn-secondary">Batal</button>
+              </label>
+              <label>
+                Jenis Sesi
+                <select id="fasilJenisSesi" required>
+                  <option value="Mentoring">Mentoring</option>
+                  <option value="Training">Training</option>
+                  <option value="Kelas Besar">Kelas Besar</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </label>
+              <label class="full-span">
+                Tema Kelas
+                <input type="text" id="fasilTemaKelas" placeholder="Contoh: Career Mapping &amp; IDP" required />
+              </label>
+              <label>
+                Kelompok
+                <input type="text" id="fasilKelompok" placeholder="Contoh: Kelompok 1" required />
+              </label>
+              <label>
+                Tanggal
+                <input type="date" id="fasilTanggal" required />
+              </label>
+              <label>
+                Jam Mulai
+                <input type="time" id="fasilJamMulai" required />
+              </label>
+              <label>
+                Jam Selesai
+                <input type="time" id="fasilJamSelesai" required />
+              </label>
+              <label>
+                Fasil / Tim Pembinaan
+                <input type="text" id="fasilTimPembinaan" placeholder="Nama fasil" required />
+              </label>
+              <label>
+                Mentor / Narasumber
+                <input type="text" id="fasilMentorNarasumber" placeholder="Nama mentor / narasumber" required />
+              </label>
+              <div class="form-actions full-span">
+                <button type="submit" id="btnSubmitFasilSchedule" class="btn-primary">Simpan Jadwal</button>
+                <button type="reset" id="btnResetFasilSchedule" class="btn-secondary">Reset</button>
               </div>
             </form>
-            <div id="sessionUpdateFeedback" class="fasil-feedback" aria-live="polite"></div>
+            <div id="fasilSubmitFeedback"></div>
           </div>
 
+          <!-- Panel Status Ruang Zoom Utama -->
+          <div class="card">
+            <h3>Status Ruang Zoom Utama</h3>
+            <p class="subtitle">Otomatis mengecek bentrok (&lt; 3 jam dari jam mulai) sesuai tanggal &amp; jam di form.</p>
+            <div id="zoomRoomList" class="zoom-room-list"></div>
+          </div>
+        </div>
+
+        <!-- Mini Kalender Bulanan -->
+        <div class="card">
+          <h3>Kalender Bulanan</h3>
+          <div class="mini-cal-header">
+            <div>Min</div><div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
+          </div>
+          <div id="miniCalendarGrid" class="mini-cal-grid"></div>
+        </div>
+
+        <!-- Panel Daftar Bentrok & Lintas Program -->
+        <div class="card">
+          <h3>Peringatan Bentrok &amp; Info Lintas Program</h3>
+          <div id="conflictList" class="conflict-list"></div>
+        </div>
+
+        <!-- Panel Reschedule / Edit Jadwal (Tersembunyi sampai tombol Edit Jadwal diklik) -->
+        <div id="sessionReschedulePanel" class="card is-hidden no-print">
+          <h3>Reschedule / Edit Jadwal Sesi</h3>
+          <p id="rescheduleSessionMeta" class="subtitle">-</p>
+          <form id="sessionRescheduleForm" class="form-grid">
+            <label>
+              Tanggal Baru
+              <input type="date" id="rescheduleTanggal" required />
+            </label>
+            <label>
+              Jam Mulai Baru
+              <input type="time" id="rescheduleJamMulai" required />
+            </label>
+            <label>
+              Jam Selesai Baru
+              <input type="time" id="rescheduleJamSelesai" required />
+            </label>
+            <label>
+              Status Setelah Diubah
+              <select id="rescheduleStatusSelect">
+                <option value="Reschedule">Reschedule</option>
+                <option value="Terjadwal">Terjadwal</option>
+              </select>
+            </label>
+            <div class="full-span">
+              <div id="rescheduleZoomPreview"></div>
+            </div>
+            <div class="form-actions full-span">
+              <button type="submit" class="btn-primary">Simpan Perubahan Jadwal</button>
+              <button type="button" id="btnCancelReschedule" class="btn-secondary">Batal</button>
+            </div>
+          </form>
+          <div id="sessionRescheduleFeedback"></div>
+        </div>
+
+        <!-- Panel Update Hasil & Berita Acara Terintegrasi -->
+        <div id="sessionUpdatePanel" class="card is-hidden no-print">
+          <h3>Update Hasil &amp; Berita Acara Pelaksanaan</h3>
+          <p id="updateSessionMeta" class="subtitle">-</p>
+
+          <div class="doc-helper-box">
+            <div>
+              <strong>Folder Drive Utama:</strong>
+              <a href="https://drive.google.com/drive/folders/1GZQtL8jwIxjgIJjQVNGtB55CgWpBoF3V?usp=sharing" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Folder Dokumentasi &amp; Materi ↗</a>
+            </div>
+            <div class="doc-copy-row">
+              <span>Format Nama Materi: <code id="suggestedMateriName">-</code></span>
+              <button type="button" class="btn-mini" data-copy-target="suggestedMateriName">Salin</button>
+            </div>
+            <div class="doc-copy-row">
+              <span>Format Nama Dokumentasi: <code id="suggestedFotoName">-</code></span>
+              <button type="button" class="btn-mini" data-copy-target="suggestedFotoName">Salin</button>
+            </div>
+          </div>
+
+          <form id="sessionUpdateForm" class="form-grid">
+            <label>
+              Status Sesi
+              <select id="updateStatusSelect">
+                <option value="Terjadwal">Terjadwal</option>
+                <option value="Terlaksana">Terlaksana</option>
+                <option value="Reschedule">Reschedule</option>
+                <option value="Dibatalkan">Dibatalkan</option>
+              </select>
+            </label>
+            <label>
+              Nama Pengisi / Fasil
+              <input type="text" id="updateNamaPengisiInput" placeholder="Nama fasil pelapor" />
+            </label>
+            <label class="full-span">
+              Link Record (YouTube / Drive)
+              <input type="url" id="updateLinkRecordInput" placeholder="https://..." />
+            </label>
+            <label class="full-span">
+              Link Materi / Modul
+              <input type="url" id="updateLinkModulInput" placeholder="https://drive.google.com/..." />
+            </label>
+            <label class="full-span">
+              Link Dokumentasi Foto
+              <input type="url" id="updateLinkDokumentasiInput" placeholder="https://drive.google.com/..." />
+            </label>
+            <label>
+              Realisasi Waktu
+              <input type="text" id="updateRealisasiWaktuInput" placeholder="Contoh: 19:05 - 21:00 WIB" />
+            </label>
+            <label>
+              Jumlah Peserta Hadir
+              <input type="text" id="updateJumlahHadirInput" placeholder="Contoh: 24" />
+            </label>
+            <label class="full-span">
+              Media &amp; Alat Bantu Mentor
+              <input type="text" id="updateMediaAlatInput" placeholder="Contoh: Slide PPT, Mentimeter, Miro" />
+            </label>
+            <label class="full-span">
+              Ringkasan Materi / Poin Utama Sesi
+              <textarea id="updateRingkasanMateriInput" rows="3" placeholder="Tuliskan poin utama pembahasan sesi..."></textarea>
+            </label>
+            <label class="full-span">
+              Highlight Peserta Aktif
+              <textarea id="updateHighlightPesertaInput" rows="2" placeholder="Nama peserta yang aktif bertanya/berdiskusi..."></textarea>
+            </label>
+            <label class="full-span">
+              Kendala Pelaksanaan
+              <textarea id="updateKendalaInput" rows="2" placeholder="Kendala teknis / non-teknis (jika ada)..."></textarea>
+            </label>
+            <label class="full-span">
+              Rencana Tindak Lanjut (Action Plan)
+              <textarea id="updateActionPlanInput" rows="2" placeholder="Tindak lanjut untuk pertemuan berikutnya..."></textarea>
+            </label>
+            <div class="form-actions full-span">
+              <button type="submit" class="btn-primary">Simpan Hasil &amp; Berita Acara</button>
+              <button type="button" id="btnCancelUpdateSession" class="btn-secondary">Batal</button>
+            </div>
+          </form>
+          <div id="sessionUpdateFeedback"></div>
+        </div>
+
+        <!-- Tabel Daftar Jadwal Sesi (Kolom Kelengkapan paling akhir setelah Aksi) -->
+        <div class="card">
+          <h3>Daftar Jadwal Sesi</h3>
+          <p class="subtitle">Setelah sesi terlaksana, klik <strong>Update Hasil</strong> untuk memperbarui status, tautan dokumentasi, dan Berita Acara Pelaksanaan. Apabila perlu mengubah waktu sesi, klik <strong>Edit Jadwal</strong> untuk reschedule dengan pengecekan bentrok Zoom otomatis.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -678,15 +792,14 @@
                   <th>Link Zoom</th>
                   <th>Status</th>
                   <th>Link Record</th>
-                  <th>Link Modul</th>
-                  <th>Aksi</th>
+                  <th>Link Materi</th>
+                  <th>Dokumentasi</th>
+                  <th>BA</th>
+                  <th class="no-print">Aksi</th>
+                  <th>Kelengkapan</th>
                 </tr>
               </thead>
-              <tbody id="calendarTableBody">
-                <tr>
-                  <td colspan="12" class="empty-cell">Menunggu data jadwal...</td>
-                </tr>
-              </tbody>
+              <tbody id="calendarTableBody"></tbody>
             </table>
           </div>
         </div>

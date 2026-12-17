@@ -7,21 +7,23 @@ const DATA_SOURCES = [
   { kind: "rekap_feedback", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1011301278&single=true&output=csv" },
   { kind: "mentoring", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=216521120&single=true&output=csv" },
   { kind: "training", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1900694742&single=true&output=csv" },
-  { kind: "fasil", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1349785732&single=true&output=csv" }
+  { kind: "fasil", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQfbsD1lLN54uRShbgyKKZjCnVWpQ5Y2I7IeGCVKf5vHrH_N4zBxW2fN-i7PP-z7mTyOe5hqwCC5PEp/pub?gid=1349785732&single=true&output=csv" },
+
+  // URL CSV (Publish to web -> .csv) khusus sheet Data Talenta
+  { kind: "talenta", program: "", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vT2y_2gkC9LcV_Qv7AMD1lvgPQA0K5MHQLq70vDy1mcBbs5rTZpPV7Jx3vBuGyBwpLtubSBPYzhD_EV/pub?gid=573602249&single=true&output=csv" }
 ];
 
 // Isi URL Web App Google Apps Script yang menulis/mengupdate sheet "Data Calendar"
 const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxjgnGFWPQF3HpIUIbFp8Z_RBeC-aODojIe0wT0INaYbtm00Tj3cPpNeQ3c5beLm5Jc/exec";
 
+// Link Folder Utama Google Drive Pengumpulan Dokumentasi & Materi
+const DRIVE_DOKUMENTASI_ROOT_URL = "https://drive.google.com/drive/folders/1GZQtL8jwIxjgIJjQVNGtB55CgWpBoF3V?usp=sharing";
+
 // Konfigurasi Admin WhatsApp untuk permintaan Zoom Alternatif saat bentrok
-// Ganti `phone` dengan nomor WA aktif (format internasional tanpa '+', misal: "6281234567890")
 const ADMIN_WA_CONFIG = {
   name: "Teh Selly",
   phone: "6281222853315"
 };
-
-// Link Form Berita Acara Jotform (wajib diisi fasil setelah sesi)
-const BERITA_ACARA_FORM_URL = "https://form.jotform.com/263191556707059";
 
 const AUTO_REFRESH_MINUTES = 0;
 
@@ -46,16 +48,17 @@ const ZOOM_ROOMS_CONFIG = [
   }
 ];
 
-// Pemetaan Link Zoom yang bisa diklik (sesuaikan URL dengan link Zoom kamu)
+// Pemetaan Link Zoom yang bisa diklik
 const ZOOM_LINKS = {
   "zoom prestasi": "https://bit.ly/bsi-prestasi26",
-  "zoom inspirasi": "https://bit.ly/inspirazibsi",
+  "zoom inspirasi": "https://bit.ly/inspirasibsi",
   "zoom utama": "https://bit.ly/bsi-prestasi26",
   "zoom alternatif": "https://zoom.us/j/2222222222"
 };
 
 const state = {
   awardeeRows: [],
+  talentaRows: [],
   calendarRows: [],
   mentoringRows: [],
   trainingRows: [],
@@ -64,6 +67,7 @@ const state = {
   rekapRawMatrix: [],
   monitoringRows: [],
   editingScheduleRow: null,
+  reschedulingScheduleRow: null,
   charts: {}
 };
 
@@ -81,6 +85,141 @@ const SKRIPSI_ORDER = [
   "Sudah selesai / Lulus sidang"
 ];
 
+// --- Plugin Chart.js: Tampilkan Label Nilai di Semua Grafik ---
+const totalValueLabelsPlugin = {
+  id: "totalValueLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx, chartArea } = chart;
+    if (!ctx || !chartArea) return;
+
+    const isHorizontal = chart.config.options?.indexAxis === "y";
+    const chartType = chart.config.type;
+    const isDoughnut = chartType === "doughnut" || chartType === "pie";
+    const valueMode = chart.config.options?.plugins?.totalValueLabels?.mode || "sum";
+    const suffix = chart.config.options?.plugins?.totalValueLabels?.suffix || "";
+
+    ctx.save();
+    ctx.font = "700 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillStyle = "#0f172a";
+
+    const formatNum = (val) => {
+      const formatted = Number.isInteger(val)
+        ? val.toLocaleString("id-ID")
+        : val.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+      return `${formatted}${suffix}`;
+    };
+
+    if (isDoughnut) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      chart.data.datasets.forEach((dataset, dsIndex) => {
+        const meta = chart.getDatasetMeta(dsIndex);
+        if (!meta || meta.hidden) return;
+        meta.data.forEach((arc, idx) => {
+          const val = Number(dataset.data?.[idx]);
+          if (Number.isNaN(val) || val <= 0) return;
+          const pos = arc.tooltipPosition ? arc.tooltipPosition() : null;
+          if (!pos) return;
+          ctx.fillText(formatNum(val), pos.x, pos.y);
+        });
+      });
+      ctx.restore();
+      return;
+    }
+
+    const datasets = chart.data.datasets || [];
+    const labelsCount = chart.data.labels?.length || 0;
+
+    if (valueMode === "individual") {
+      if (isHorizontal) {
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        datasets.forEach((ds, dsIndex) => {
+          const meta = chart.getDatasetMeta(dsIndex);
+          if (!meta || meta.hidden) return;
+          meta.data.forEach((bar, i) => {
+            const num = Number(ds.data?.[i]);
+            if (!bar || Number.isNaN(num) || num <= 0) return;
+            const xPos = Math.min(bar.x + 6, chartArea.right - 2);
+            ctx.fillText(formatNum(num), xPos, bar.y);
+          });
+        });
+      } else {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        datasets.forEach((ds, dsIndex) => {
+          const meta = chart.getDatasetMeta(dsIndex);
+          if (!meta || meta.hidden) return;
+          meta.data.forEach((bar, i) => {
+            const num = Number(ds.data?.[i]);
+            if (!bar || Number.isNaN(num) || num <= 0) return;
+            const yPos = Math.max(bar.y - 4, chartArea.top + 10);
+            ctx.fillText(formatNum(num), bar.x, yPos);
+          });
+        });
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (isHorizontal) {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < labelsCount; i++) {
+        let totalAtRow = 0;
+        let lastBar = null;
+
+        datasets.forEach((ds, dsIndex) => {
+          const meta = chart.getDatasetMeta(dsIndex);
+          if (!meta || meta.hidden) return;
+          const bar = meta.data?.[i];
+          const num = Number(ds.data?.[i]);
+          if (bar && !Number.isNaN(num)) {
+            totalAtRow += num;
+            if (num > 0 || !lastBar) lastBar = bar;
+          }
+        });
+
+        if (!lastBar || totalAtRow <= 0) continue;
+        const xPos = Math.min(lastBar.x + 6, chartArea.right - 2);
+        const yPos = lastBar.y;
+        ctx.fillText(formatNum(totalAtRow), xPos, yPos);
+      }
+    } else {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+
+      for (let i = 0; i < labelsCount; i++) {
+        let totalAtCol = 0;
+        let topBar = null;
+
+        datasets.forEach((ds, dsIndex) => {
+          const meta = chart.getDatasetMeta(dsIndex);
+          if (!meta || meta.hidden) return;
+          const bar = meta.data?.[i];
+          const num = Number(ds.data?.[i]);
+          if (bar && !Number.isNaN(num)) {
+            totalAtCol += num;
+            if (num > 0 || !topBar) topBar = bar;
+          }
+        });
+
+        if (!topBar || totalAtCol <= 0) continue;
+        const xPos = topBar.x;
+        const yPos = Math.max(topBar.y - 4, chartArea.top + 10);
+        ctx.fillText(formatNum(totalAtCol), xPos, yPos);
+      }
+    }
+
+    ctx.restore();
+  }
+};
+
+if (typeof Chart !== "undefined") {
+  Chart.register(totalValueLabelsPlugin);
+}
+
 // --- Navigasi ---
 document.querySelectorAll(".nav-item:not(:disabled)").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -90,9 +229,92 @@ document.querySelectorAll(".nav-item:not(:disabled)").forEach((btn) => {
     document.getElementById(`page-${btn.dataset.page}`).classList.add("active");
 
     if (btn.dataset.page === "report-awardee") renderAwardeePage();
+    else if (btn.dataset.page === "report-talenta") renderTalentaPage();
     else if (btn.dataset.page === "report-mentor") renderMentorPage();
     else if (btn.dataset.page === "monitoring-awardee") renderMonitoringPage();
     else if (btn.dataset.page === "calendar") renderCalendarPage();
+  });
+});
+
+// --- Download / Print PDF per Tab ---
+function getActiveFilterSummaryForPage(pageKey) {
+  const readSelectText = (id) => {
+    const el = document.getElementById(id);
+    if (!el || el.closest(".is-hidden")) return "";
+    const opt = el.options[el.selectedIndex];
+    return opt ? opt.textContent.trim() : "";
+  };
+
+  const parts = [];
+  if (pageKey === "report-awardee") {
+    parts.push(`Program: ${readSelectText("awardeeProgramFilter") || "Semua"}`);
+    parts.push(`Universitas: ${readSelectText("awardeeUnivFilter") || "Semua"}`);
+    const grp = readSelectText("awardeeGroupFilter");
+    if (grp) parts.push(`Kelompok: ${grp}`);
+  } else if (pageKey === "report-talenta") {
+    parts.push(`Program: ${readSelectText("talentaProgramFilter") || "Semua"}`);
+    parts.push(`Provinsi: ${readSelectText("talentaProvinsiFilter") || "Semua"}`);
+    parts.push(`Universitas: ${readSelectText("talentaUnivFilter") || "Semua"}`);
+  } else if (pageKey === "report-mentor") {
+    parts.push(`Program: ${readSelectText("mentorProgramFilter") || "Semua"}`);
+    parts.push(`Kelompok: ${readSelectText("mentorGroupFilter") || "Semua"}`);
+    parts.push(`Kelas: ${readSelectText("mentorClassFilter") || "Semua"}`);
+    parts.push(`Mentor: ${readSelectText("mentorNameFilter") || "Semua"}`);
+  } else if (pageKey === "monitoring-awardee") {
+    parts.push(`Program: ${readSelectText("monProgramFilter") || "Semua"}`);
+    parts.push(`Jenis Sesi: ${readSelectText("monSessionFilter") || "Semua"}`);
+    parts.push(`Universitas: ${readSelectText("monUnivFilter") || "Semua"}`);
+    parts.push(`Kelompok: ${readSelectText("monGroupFilter") || "Semua"}`);
+    parts.push(`Kelas: ${readSelectText("monClassFilter") || "Semua"}`);
+  } else if (pageKey === "calendar") {
+    parts.push(`Program: ${readSelectText("calendarProgramFilter") || "Semua"}`);
+    parts.push(`Jenis Sesi: ${readSelectText("calendarSessionFilter") || "Semua"}`);
+    parts.push(`Bulan: ${readSelectText("calendarMonthFilter") || "Semua"}`);
+    const grp = readSelectText("calendarGroupFilter");
+    if (grp) parts.push(`Kelompok: ${grp}`);
+  }
+  return parts.join(" • ");
+}
+
+function handleDownloadPdfPage(pageKey) {
+  const pageSection = document.getElementById(`page-${pageKey}`);
+  const titleEl = pageSection?.querySelector(".page-header h1");
+  const reportTitle = titleEl ? titleEl.textContent.trim() : "Laporan BSI Scholarship";
+  const filterSummary = getActiveFilterSummaryForPage(pageKey);
+  const printedAt = new Date().toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  const printTitleEl = document.getElementById("printReportTitle");
+  const printMetaEl = document.getElementById("printReportMeta");
+  if (printTitleEl) printTitleEl.textContent = reportTitle;
+  if (printMetaEl) {
+    printMetaEl.textContent = `${filterSummary ? filterSummary + "  |  " : ""}Dicetak pada: ${printedAt} WIB`;
+  }
+
+  Object.values(state.charts).forEach((chart) => {
+    if (chart && typeof chart.resize === "function") {
+      try {
+        chart.resize();
+      } catch (_) {
+        // abaikan jika canvas berada di tab tersembunyi
+      }
+    }
+  });
+
+  setTimeout(() => {
+    window.print();
+  }, 120);
+}
+
+document.querySelectorAll(".btn-download-pdf").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const pageKey = btn.dataset.printPage;
+    if (pageKey) handleDownloadPdfPage(pageKey);
   });
 });
 
@@ -103,6 +325,17 @@ document.getElementById("awardeeProgramFilter").addEventListener("change", () =>
 });
 document.getElementById("awardeeUnivFilter").addEventListener("change", renderAwardeePage);
 document.getElementById("awardeeGroupFilter").addEventListener("change", renderAwardeePage);
+
+// Event listener filter Report Talenta
+document.getElementById("talentaProgramFilter").addEventListener("change", () => {
+  populateTalentaFilters();
+  renderTalentaPage();
+});
+document.getElementById("talentaProvinsiFilter").addEventListener("change", () => {
+  populateTalentaFilters();
+  renderTalentaPage();
+});
+document.getElementById("talentaUnivFilter").addEventListener("change", renderTalentaPage);
 
 // Event listener filter Report Mentor
 document.getElementById("mentorProgramFilter").addEventListener("change", () => {
@@ -151,9 +384,46 @@ document.getElementById("btnResetFasilSchedule").addEventListener("click", () =>
   }, 0);
 });
 
-// Update status, link record & link modul sesi yang sudah terlaksana
+// Reschedule / Edit Jadwal & cross-check Zoom otomatis
+["rescheduleTanggal", "rescheduleJamMulai", "rescheduleJamSelesai"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("change", renderRescheduleZoomPreview);
+  }
+});
+document.getElementById("sessionRescheduleForm").addEventListener("submit", handleSessionRescheduleSubmit);
+document.getElementById("btnCancelReschedule").addEventListener("click", closeSessionReschedulePanel);
+
+// Update hasil & berita acara sesi yang sudah terlaksana
 document.getElementById("sessionUpdateForm").addEventListener("submit", handleSessionUpdateSubmit);
 document.getElementById("btnCancelUpdateSession").addEventListener("click", closeSessionUpdatePanel);
+
+// Tombol salin nama file/folder standar di panel Update Hasil
+document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const targetId = btn.dataset.copyTarget;
+    const codeEl = document.getElementById(targetId);
+    const textToCopy = codeEl ? codeEl.textContent.trim() : "";
+    if (!textToCopy || textToCopy === "-") return;
+
+    const origLabel = btn.textContent;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      btn.textContent = "Tersalin!";
+    } catch (_) {
+      const temp = document.createElement("textarea");
+      temp.value = textToCopy;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+      btn.textContent = "Tersalin!";
+    }
+    setTimeout(() => {
+      btn.textContent = origLabel;
+    }, 1500);
+  });
+});
 
 document.getElementById("btnReload").addEventListener("click", loadAllData);
 
@@ -167,15 +437,9 @@ function sanitizeWaPhone(rawPhone) {
 
 function buildAdminWaMessage(details) {
   const adminName = ADMIN_WA_CONFIG.name || "Admin";
-  const program = details.program || "-";
-  const jenisSesi = details.jenisSesi || "-";
-  const temaKelas = details.temaKelas || "-";
-  const kelompok = details.kelompok || "-";
   const tanggal = details.tanggal || "-";
   const jamMulai = details.jamMulai || "-";
   const jamSelesai = details.jamSelesai || "-";
-  const mentor = details.mentor || "-";
-  const fasil = details.fasil || "-";
 
   return [
     `Halo ${adminName}, mau minta Zoom alternatif:`,
@@ -206,6 +470,39 @@ function renderAdminWaLinkHtml(details, variant = "feedback") {
     return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link" title="Kirim pesan otomatis ke ${escapeAttr(adminName)} via WhatsApp">${escapeHtml(label)}</a>`;
   }
   return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link" style="margin-top: 8px;">${escapeHtml(label)}</a>`;
+}
+
+// --- Helper Format Penamaan Ringkas Dokumentasi & Materi ---
+function slugifySegment(raw, maxWords = 3) {
+  const cleaned = String(raw || "")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/[^a-zA-Z0-9\s-]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, maxWords)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join("-");
+  return cleaned || "Sesi";
+}
+
+function buildStandardDocNames(item) {
+  const datePart = item.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(item.dateKey)
+    ? item.dateKey
+    : "YYYY-MM-DD";
+  const jenisLow = String(item.jenisSesi || "").toLowerCase();
+
+  let middleSlug = "";
+  if (jenisLow.includes("mentoring")) {
+    middleSlug = slugifySegment(item.kelompok || "Kelompok", 3);
+  } else {
+    middleSlug = slugifySegment(item.tema || "Training", 3);
+  }
+
+  return {
+    materiName: `${datePart}_${middleSlug}_Materi`,
+    fotoName: `${datePart}_${middleSlug}_Dokumentasi`
+  };
 }
 
 // --- Helper CSV & Parsing ---
@@ -306,6 +603,21 @@ function wrapAxisLabel(label, maxChars = 28) {
   return lines.length > 1 ? lines : str;
 }
 
+function splitSemicolonItems(raw) {
+  if (!raw) return [];
+  const cleaned = String(raw).trim();
+  if (!cleaned || cleaned === "-") return [];
+  return cleaned
+    .split(";")
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(
+      (item) =>
+        item &&
+        item !== "-" &&
+        !["tidak ada", "belum ada", "belum tau", "belum tahu", "n/a", "na"].includes(item.toLowerCase())
+    );
+}
+
 function splitMultiValue(raw) {
   if (!raw) return [];
   const cleaned = String(raw).trim();
@@ -383,6 +695,18 @@ function countTopItems(rows, fieldCandidates, limit = 8) {
     });
   });
   return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit);
+}
+
+function countSemicolonItems(rows, fieldCandidates, limit = null) {
+  const map = new Map();
+  rows.forEach((row) => {
+    const items = splitSemicolonItems(getField(row, fieldCandidates));
+    items.forEach((item) => {
+      map.set(item, (map.get(item) || 0) + 1);
+    });
+  });
+  const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  return typeof limit === "number" ? sorted.slice(0, limit) : sorted;
 }
 
 function countOrderedSkripsi(rows) {
@@ -493,7 +817,20 @@ function countGroupedLinear(rows, fieldCandidates, classifierFn, limit = 8) {
 }
 
 // --- Chart Helper ---
-function renderChart(canvasId, { type = "bar", labels = [], datasets = [], horizontal = true, stacked = false, wrapChars = 32, fontSize = 11 }) {
+function renderChart(
+  canvasId,
+  {
+    type = "bar",
+    labels = [],
+    datasets = [],
+    horizontal = true,
+    stacked = false,
+    wrapChars = 32,
+    fontSize = 11,
+    valueMode = "sum",
+    valueSuffix = ""
+  }
+) {
   const ctx = document.getElementById(canvasId);
   if (!ctx) return;
   if (state.charts[canvasId]) {
@@ -522,8 +859,8 @@ function renderChart(canvasId, { type = "bar", labels = [], datasets = [], horiz
       layout: {
         padding: {
           left: 8,
-          right: 14,
-          top: 8,
+          right: !isDoughnut && horizontal ? (valueSuffix ? 44 : 36) : 16,
+          top: !isDoughnut && !horizontal ? 22 : 10,
           bottom: 8
         }
       },
@@ -531,12 +868,24 @@ function renderChart(canvasId, { type = "bar", labels = [], datasets = [], horiz
         legend: {
           display: isDoughnut || stacked || datasets.length > 1,
           position: "bottom"
+        },
+        totalValueLabels: {
+          mode: valueMode,
+          suffix: valueSuffix
         }
       },
       scales: isDoughnut
         ? {}
         : {
-            x: { stacked, beginAtZero: true, ticks: { precision: 0, font: { size: fontSize } } },
+            x: {
+              stacked,
+              beginAtZero: true,
+              ticks: {
+                precision: 0,
+                font: { size: fontSize },
+                callback: valueSuffix ? (val) => `${val}${valueSuffix}` : undefined
+              }
+            },
             y: {
               stacked,
               beginAtZero: true,
@@ -793,6 +1142,119 @@ function renderAwardeePage() {
         : `<div class="empty-note">Belum ada data</div>`}
     </div>
   `;
+}
+
+// --- Report Talenta ---
+function populateTalentaFilters() {
+  const progSel = document.getElementById("talentaProgramFilter");
+  const provSel = document.getElementById("talentaProvinsiFilter");
+  const univSel = document.getElementById("talentaUnivFilter");
+
+  if (!progSel || !provSel || !univSel) return;
+
+  const curProg = progSel.value;
+  const curProv = provSel.value;
+  const curUniv = univSel.value;
+
+  const programs = state.talentaRows.map((r) => getField(r, ["Jenis Program", "Program", "_sourceProgram"]));
+  fillSelectOptions(progSel, "Semua Program", programs, curProg);
+
+  const activeProg = progSel.value;
+  const progFiltered = activeProg === "ALL"
+    ? state.talentaRows
+    : state.talentaRows.filter((r) => getField(r, ["Jenis Program", "Program", "_sourceProgram"]) === activeProg);
+
+  const provs = progFiltered.map((r) => getField(r, ["Provinsi", "Propinsi"]));
+  fillSelectOptions(provSel, "Semua Provinsi", provs, curProv);
+
+  const activeProv = provSel.value;
+  const provFiltered = activeProv === "ALL"
+    ? progFiltered
+    : progFiltered.filter((r) => getField(r, ["Provinsi", "Propinsi"]) === activeProv);
+
+  const univs = provFiltered.map((r) => getField(r, ["Universitas", "Perguruan Tinggi", "Kampus"]));
+  fillSelectOptions(univSel, "Semua Universitas", univs, curUniv);
+}
+
+function renderTalentaPage() {
+  populateTalentaFilters();
+
+  const selProg = document.getElementById("talentaProgramFilter")?.value || "ALL";
+  const selProv = document.getElementById("talentaProvinsiFilter")?.value || "ALL";
+  const selUniv = document.getElementById("talentaUnivFilter")?.value || "ALL";
+
+  const filtered = state.talentaRows.filter((r) => {
+    const prog = getField(r, ["Jenis Program", "Program", "_sourceProgram"]);
+    const prov = getField(r, ["Provinsi", "Propinsi"]);
+    const univ = getField(r, ["Universitas", "Perguruan Tinggi", "Kampus"]);
+    if (selProg !== "ALL" && prog !== selProg) return false;
+    if (selProv !== "ALL" && prov !== selProv) return false;
+    if (selUniv !== "ALL" && univ !== selUniv) return false;
+    return true;
+  });
+
+  const total = filtered.length;
+  const genderEntries = countSemicolonItems(filtered, ["Jenis Kelamin", "Gender"]);
+  const univEntries = countSemicolonItems(filtered, ["Universitas", "Perguruan Tinggi", "Kampus"], 15);
+  const provEntries = countSemicolonItems(filtered, ["Provinsi", "Propinsi"], 15);
+  const prestasiEntries = countSemicolonItems(filtered, ["Prestasi"]);
+  const bahasaEntries = countSemicolonItems(filtered, ["Bahasa", "Kemampuan Bahasa"]);
+  const bidangKarirEntries = countSemicolonItems(filtered, ["Bidang Karir", "Bidang Karier", "Bidang Karir Yang Diminati"]);
+  const skillEntries = countSemicolonItems(filtered, ["Skill yang ingin dimiliki", "Skill Yang Ingin Dimiliki", "Skill yang Ingin Dimiliki", "Skill"]);
+
+  const uniqueUnivSet = new Set(filtered.map((r) => getField(r, ["Universitas", "Perguruan Tinggi", "Kampus"])).filter(Boolean));
+  const uniqueProvSet = new Set(filtered.map((r) => getField(r, ["Provinsi", "Propinsi"])).filter(Boolean));
+  const topBahasa = bahasaEntries[0] || ["-", 0];
+
+  document.getElementById("kpiTotalTalenta").textContent = total.toLocaleString("id-ID");
+  document.getElementById("kpiTalentaSub").textContent =
+    `Filter: ${selProg === "ALL" ? "Semua Program" : selProg}`;
+  document.getElementById("kpiTalentaUnivCount").textContent = uniqueUnivSet.size.toLocaleString("id-ID");
+  document.getElementById("kpiTalentaProvCount").textContent = uniqueProvSet.size.toLocaleString("id-ID");
+  document.getElementById("kpiTalentaTopBahasa").textContent = topBahasa[0];
+  document.getElementById("kpiTalentaTopBahasaSub").textContent = `${topBahasa[1].toLocaleString("id-ID")} awardee menguasai`;
+
+  renderChart("chartTalentaGender", {
+    type: "doughnut",
+    labels: genderEntries.map((e) => e[0]),
+    datasets: [{ data: genderEntries.map((e) => e[1]) }]
+  });
+
+  renderChart("chartTalentaUniv", {
+    wrapChars: 32,
+    labels: univEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: univEntries.map((e) => e[1]), backgroundColor: "#0f766e" }]
+  });
+
+  renderChart("chartTalentaProvinsi", {
+    wrapChars: 28,
+    labels: provEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: provEntries.map((e) => e[1]), backgroundColor: "#0284c7" }]
+  });
+
+  renderChart("chartTalentaPrestasi", {
+    wrapChars: 34,
+    labels: prestasiEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: prestasiEntries.map((e) => e[1]), backgroundColor: "#d97706" }]
+  });
+
+  renderChart("chartTalentaBahasa", {
+    wrapChars: 26,
+    labels: bahasaEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: bahasaEntries.map((e) => e[1]), backgroundColor: "#0d9488" }]
+  });
+
+  renderChart("chartTalentaBidangKarir", {
+    wrapChars: 36,
+    labels: bidangKarirEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: bidangKarirEntries.map((e) => e[1]), backgroundColor: "#2563eb" }]
+  });
+
+  renderChart("chartTalentaSkill", {
+    wrapChars: 38,
+    labels: skillEntries.map((e) => e[0]),
+    datasets: [{ label: "Jumlah", data: skillEntries.map((e) => e[1]), backgroundColor: "#7c3aed" }]
+  });
 }
 
 // --- Report Mentor & Parsing Rekap Feedback ---
@@ -1135,6 +1597,7 @@ function renderMentorPage() {
     labels: awardeeSummary.map((m) => m.name),
     horizontal: true,
     wrapChars: 24,
+    valueSuffix: "%",
     datasets: [{ label: "Skor Awardee (%)", data: awardeeSummary.map((m) => m.pctScore), backgroundColor: "#0d9488" }]
   });
 
@@ -1159,6 +1622,7 @@ function renderMentorPage() {
     labels: classList.map((x) => x.cls),
     horizontal: true,
     wrapChars: 24,
+    valueSuffix: "%",
     datasets: [{ label: "Skor Kelas (%)", data: classList.map((x) => x.pct), backgroundColor: "#0284c7" }]
   });
 
@@ -1369,12 +1833,15 @@ function renderMonitoringPage() {
 
   const kelasEntries = [...kelasMap.entries()];
   const monCurveBox = document.getElementById("monCurveBox");
-  monCurveBox.style.height = `${Math.max(340, kelasEntries.length * 52)}px`;
+  monCurveBox.style.height = `${Math.max(340, kelasEntries.length * 56)}px`;
 
   renderChart("chartMonKurva", {
     type: "bar",
     horizontal: true,
+    stacked: false,
     wrapChars: 28,
+    valueMode: "individual",
+    valueSuffix: "%",
     labels: kelasEntries.map(([c]) => c),
     datasets: [
       {
@@ -1435,7 +1902,7 @@ function renderMonitoringPage() {
   );
 }
 
-// --- Calendar, Ruang Zoom, Form Fasil & Deteksi Bentrok ---
+// --- Calendar, Ruang Zoom, Form Fasil, Reschedule & Deteksi Bentrok ---
 const BULAN_ID = {
   januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
   juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, novemeber: 10, desember: 11
@@ -1462,6 +1929,27 @@ function formatIndoDateFromInput(isoDateStr) {
   return `${NAMA_HARI_ID[dt.getDay()]}, ${d} ${NAMA_BULAN_ID[mo]} ${y}`;
 }
 
+function toIsoDateInputValue(rawDate) {
+  if (!rawDate) return "";
+  const s = String(rawDate).trim();
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${String(isoMatch[2]).padStart(2, "0")}-${String(isoMatch[3]).padStart(2, "0")}`;
+  }
+  const indoMatch = s.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+  if (indoMatch) {
+    const mIdx = BULAN_ID[indoMatch[2].toLowerCase()];
+    if (mIdx !== undefined) {
+      return `${indoMatch[3]}-${String(mIdx + 1).padStart(2, "0")}-${String(indoMatch[1]).padStart(2, "0")}`;
+    }
+  }
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+  }
+  return "";
+}
+
 function formatTime12h(timeStr) {
   if (!timeStr) return "";
   const parts = String(timeStr).trim().split(":");
@@ -1473,6 +1961,22 @@ function formatTime12h(timeStr) {
   const period = h24 >= 12 ? "PM" : "AM";
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${h12}:${min}:${sec} ${period}`;
+}
+
+function toTimeInputValue(rawTime) {
+  if (!rawTime) return "";
+  const s = String(rawTime).trim();
+  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = Number(ampm[1]) % 12;
+    if (ampm[4].toUpperCase() === "PM") h += 12;
+    return `${String(h).padStart(2, "0")}:${ampm[2]}`;
+  }
+  const h24 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (h24) {
+    return `${String(Number(h24[1])).padStart(2, "0")}:${h24[2]}`;
+  }
+  return "";
 }
 
 function isValidCalendarRow(row) {
@@ -1570,6 +2074,38 @@ function parseTimeToMinutes(rawTime) {
   return null;
 }
 
+function hasFilledText(val) {
+  if (!val) return false;
+  const s = String(val).trim();
+  return Boolean(s && s !== "-" && s.toLowerCase() !== "belum");
+}
+
+function evaluateSessionCompleteness(item) {
+  const statusVal = String(item.status || "").trim();
+  const hasStatus = Boolean(statusVal && statusVal !== "-");
+  const isDone = statusVal.toLowerCase() === "terlaksana";
+  const hasRecord = /^https?:\/\//i.test(item.linkRecord) || hasFilledText(item.linkRecord);
+  const hasModul = /^https?:\/\//i.test(item.linkModul) || hasFilledText(item.linkModul);
+  const hasDok = /^https?:\/\//i.test(item.linkDokumentasi) || hasFilledText(item.linkDokumentasi);
+
+  const hasBa = Boolean(
+    hasFilledText(item.ringkasanMateri) ||
+    hasFilledText(item.realisasiWaktu) ||
+    hasFilledText(item.jumlahHadir) ||
+    hasFilledText(item.mediaAlat) ||
+    hasFilledText(item.highlightPeserta) ||
+    hasFilledText(item.kendalaPelaksanaan) ||
+    hasFilledText(item.actionPlan)
+  );
+
+  const isComplete = hasStatus && isDone && hasRecord && hasModul && hasDok && hasBa;
+
+  return {
+    hasBa,
+    isComplete
+  };
+}
+
 function detectConflicts(rows) {
   const validRows = (rows || []).filter(isValidCalendarRow);
 
@@ -1595,6 +2131,15 @@ function detectConflicts(rows) {
       status: getField(row, ["Status"]),
       linkRecord: getField(row, ["Rekord", "Link Record", "Record", "Link Rekord"]),
       linkModul: getField(row, ["Link Modul", "Modul", "Materi", "Link Materi"]),
+      linkDokumentasi: getField(row, ["Link Dokumentasi", "Dokumentasi Foto", "Link Foto", "Dokumentasi"]),
+      realisasiWaktu: getField(row, ["Realisasi Waktu"]),
+      jumlahHadir: getField(row, ["Jumlah Peserta Hadir", "Jumlah Hadir"]),
+      mediaAlat: getField(row, ["Media & Alat Bantu", "Media & Alat Bantu Mentor"]),
+      ringkasanMateri: getField(row, ["Ringkasan Materi"]),
+      highlightPeserta: getField(row, ["Highlight Peserta Aktif", "Peserta Aktif", "Highlight Peserta"]),
+      kendalaPelaksanaan: getField(row, ["Kendala Pelaksanaan", "Kendala"]),
+      actionPlan: getField(row, ["Action Plan Berikutnya", "Action Plan"]),
+      namaPengisi: getField(row, ["Nama Pengisi", "Nama Pengisi / Fasil", "Nama Fasil"]),
       dateKey: dateInfo ? dateInfo.key : "",
       monthKey: dateInfo ? dateInfo.monthKey : "",
       startMin,
@@ -1611,7 +2156,6 @@ function detectConflicts(rows) {
   });
 
   byDate.forEach((dayItems) => {
-    // 1. Bentrok HANYA dalam satu program: selisih jam mulai < 180 menit (3 jam) dari jam mulai sesi sebelumnya
     const byProgram = new Map();
     dayItems.forEach((it) => {
       if (it.startMin === null) return;
@@ -1638,7 +2182,6 @@ function detectConflicts(rows) {
       }
     });
 
-    // 2. Tandai info lintas program jika ada >= 2 program berbeda pada tanggal yang sama
     const distinctPrograms = [...new Set(dayItems.map((it) => (it.program || "").trim()).filter(Boolean))];
     if (distinctPrograms.length > 1) {
       for (let i = 0; i < dayItems.length; i++) {
@@ -1663,23 +2206,23 @@ function getActiveConflictMonthKey(selMonth) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function checkRoomAvailability(enriched, roomConfig, dateKey, candidateStartMin) {
+function checkRoomAvailability(enriched, roomConfig, dateKey, candidateStartMin, excludeRow = null) {
   if (!dateKey || candidateStartMin === null) {
     return {
       busy: false,
-      reason: "Pilih tanggal & jam mulai di form untuk mengecek bentrok (< 3 jam).",
+      reason: "Pilih tanggal & jam mulai untuk mengecek bentrok (< 3 jam).",
       blockingSessions: []
     };
   }
 
   const sameProgramSameDay = enriched.filter(
     (item) =>
+      item.row !== excludeRow &&
       item.dateKey === dateKey &&
       item.startMin !== null &&
       roomConfig.matchProgram(item.program)
   );
 
-  // Cari sesi yang selisih jam mulainya < 180 menit (3 jam) dari jam mulai kandidat
   const blocking = sameProgramSameDay.filter(
     (item) => Math.abs(candidateStartMin - item.startMin) < MIN_GAP_MINUTES
   );
@@ -1687,7 +2230,7 @@ function checkRoomAvailability(enriched, roomConfig, dateKey, candidateStartMin)
   if (!blocking.length) {
     return {
       busy: false,
-      reason: `Kosong / Tersedia pada ${dateKey} (tidak ada sesi dengan selisih < 3 jam dari jam mulai).`,
+      reason: `Kosong / Tersedia pada ${dateKey} (tidak ada sesi lain dengan selisih < 3 jam dari jam mulai).`,
       blockingSessions: []
     };
   }
@@ -1905,6 +2448,16 @@ async function handleFasilScheduleSubmit(event) {
     Status: statusAwal,
     Rekord: "",
     "Link Modul": "",
+    "Link Dokumentasi": "",
+    "Realisasi Waktu": "",
+    "Media & Alat Bantu": "",
+    "Ringkasan Materi": "",
+    "Highlight Peserta Aktif": "",
+    "Jumlah Peserta Hadir": "",
+    "Kendala Pelaksanaan": "",
+    "Action Plan Berikutnya": "",
+    "Nama Pengisi": "",
+    "Waktu Update": "",
     _sourceProgram: ""
   };
 
@@ -1958,18 +2511,277 @@ async function handleFasilScheduleSubmit(event) {
   }
 }
 
+// --- Reschedule / Edit Jadwal + Cross-Check Zoom ---
+function evaluateRescheduleCandidate(item, isoTanggal, jamMulaiInput, jamSelesaiInput) {
+  const dateInfo = isoTanggal ? parseDateKey(isoTanggal) : null;
+  const dateKey = dateInfo ? dateInfo.key : "";
+  const startMin = jamMulaiInput ? parseTimeToMinutes(jamMulaiInput) : null;
+  const enriched = detectConflicts(state.calendarRows);
+  const matchedRoom = ZOOM_ROOMS_CONFIG.find((r) => r.matchProgram(item.program));
+
+  const roomCheck = matchedRoom
+    ? checkRoomAvailability(enriched, matchedRoom, dateKey, startMin, item.row)
+    : {
+        busy: false,
+        reason: dateKey && startMin !== null
+          ? "Program ini tidak menggunakan ruang Zoom utama terpetakan; cek bentrok jadwal tetap dilakukan."
+          : "Pilih tanggal baru dan jam mulai baru untuk mengecek bentrok Zoom (< 3 jam).",
+        blockingSessions: []
+      };
+
+  const butuhZoomAlternatif = roomCheck.busy ? "Ya" : "Tidak";
+  const zoomId = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.zoomId : item.zoomId);
+  const linkZoom = roomCheck.busy ? "" : (matchedRoom ? matchedRoom.url : item.zoomInfo.url);
+
+  return {
+    dateKey,
+    startMin,
+    matchedRoom,
+    roomCheck,
+    butuhZoomAlternatif,
+    zoomId,
+    linkZoom
+  };
+}
+
+function renderRescheduleZoomPreview() {
+  const previewEl = document.getElementById("rescheduleZoomPreview");
+  if (!previewEl) return;
+
+  const targetRow = state.reschedulingScheduleRow;
+  if (!targetRow) {
+    previewEl.innerHTML = "";
+    return;
+  }
+
+  const enriched = detectConflicts(state.calendarRows);
+  const currentItem = enriched.find((x) => x.row === targetRow);
+  if (!currentItem) return;
+
+  const isoTanggal = document.getElementById("rescheduleTanggal")?.value || "";
+  const jamMulaiInput = document.getElementById("rescheduleJamMulai")?.value || "";
+  const jamSelesaiInput = document.getElementById("rescheduleJamSelesai")?.value || "";
+  const check = evaluateRescheduleCandidate(currentItem, isoTanggal, jamMulaiInput, jamSelesaiInput);
+
+  const tanggalFormatted = isoTanggal ? formatIndoDateFromInput(isoTanggal) : currentItem.tanggalRaw;
+  const jamMulaiFormatted = jamMulaiInput ? formatTime12h(jamMulaiInput) : currentItem.jamMulaiRaw;
+  const jamSelesaiFormatted = jamSelesaiInput ? formatTime12h(jamSelesaiInput) : currentItem.jamSelesaiRaw;
+
+  const waDetails = {
+    program: currentItem.program,
+    jenisSesi: currentItem.jenisSesi,
+    temaKelas: currentItem.tema,
+    kelompok: currentItem.kelompok,
+    tanggal: tanggalFormatted,
+    jamMulai: jamMulaiFormatted,
+    jamSelesai: jamSelesaiFormatted,
+    mentor: currentItem.mentorNarasumber,
+    fasil: currentItem.fasilTim
+  };
+
+  if (check.roomCheck.busy) {
+    previewEl.innerHTML = `
+      <div class="feedback-box warn">
+        <strong>Cross-Check Zoom: Slot Bentrok / Sudah Kepakai — Butuh Zoom Alternatif (Ya)</strong><br/>
+        ${escapeHtml(check.roomCheck.reason)}<br/>
+        ${renderAdminWaLinkHtml(waDetails, "feedback")}
+      </div>
+    `;
+  } else {
+    previewEl.innerHTML = `
+      <div class="feedback-box ok">
+        <strong>Cross-Check Zoom: Tersedia — Butuh Zoom Alternatif (${escapeHtml(check.butuhZoomAlternatif)})</strong><br/>
+        ${escapeHtml(check.roomCheck.reason)}<br/>
+        ${check.linkZoom
+          ? `Ruang Zoom: <strong>${escapeHtml(check.zoomId || "Zoom Utama")}</strong> — <a href="${escapeAttr(check.linkZoom)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(check.linkZoom)} ↗</a>`
+          : `Ruang Zoom: <strong>${escapeHtml(check.zoomId || "-")}</strong>`}
+      </div>
+    `;
+  }
+}
+
+function openSessionReschedulePanel(item) {
+  closeSessionUpdatePanel();
+  state.reschedulingScheduleRow = item.row;
+
+  const panel = document.getElementById("sessionReschedulePanel");
+  const metaEl = document.getElementById("rescheduleSessionMeta");
+  const tglInput = document.getElementById("rescheduleTanggal");
+  const mulaiInput = document.getElementById("rescheduleJamMulai");
+  const selesaiInput = document.getElementById("rescheduleJamSelesai");
+  const statusSelect = document.getElementById("rescheduleStatusSelect");
+  const feedbackEl = document.getElementById("sessionRescheduleFeedback");
+
+  panel.classList.remove("is-hidden");
+  feedbackEl.innerHTML = "";
+  metaEl.textContent = `${item.program || "-"} • ${item.jenisSesi || "-"} • ${item.kelompok || "-"} • Jadwal saat ini: ${item.tanggalRaw} (${item.jamMulaiRaw} - ${item.jamSelesaiRaw})`;
+
+  tglInput.value = toIsoDateInputValue(item.tanggalRaw);
+  mulaiInput.value = toTimeInputValue(item.jamMulaiRaw);
+  selesaiInput.value = toTimeInputValue(item.jamSelesaiRaw);
+  statusSelect.value = "Reschedule";
+
+  renderRescheduleZoomPreview();
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeSessionReschedulePanel() {
+  state.reschedulingScheduleRow = null;
+  const panel = document.getElementById("sessionReschedulePanel");
+  if (panel) panel.classList.add("is-hidden");
+  const previewEl = document.getElementById("rescheduleZoomPreview");
+  if (previewEl) previewEl.innerHTML = "";
+  const feedbackEl = document.getElementById("sessionRescheduleFeedback");
+  if (feedbackEl) feedbackEl.innerHTML = "";
+}
+
+async function handleSessionRescheduleSubmit(event) {
+  event.preventDefault();
+  const targetRow = state.reschedulingScheduleRow;
+  if (!targetRow) return;
+
+  const isoTanggal = document.getElementById("rescheduleTanggal").value.trim();
+  const jamMulaiInput = document.getElementById("rescheduleJamMulai").value.trim();
+  const jamSelesaiInput = document.getElementById("rescheduleJamSelesai").value.trim();
+  const newStatus = document.getElementById("rescheduleStatusSelect").value.trim() || "Reschedule";
+  const feedbackEl = document.getElementById("sessionRescheduleFeedback");
+
+  if (!isoTanggal || !jamMulaiInput || !jamSelesaiInput) {
+    feedbackEl.innerHTML = `<div class="feedback-box warn">Mohon lengkapi tanggal baru, jam mulai baru, dan jam selesai baru.</div>`;
+    return;
+  }
+
+  const oldMatch = {
+    Tanggal: getField(targetRow, ["Tanggal"]),
+    "Jam Mulai": getField(targetRow, ["Jam Mulai"]),
+    Program: getField(targetRow, ["Program"]),
+    Kelompok: getField(targetRow, ["Kelompok"]),
+    "Tema Kelas": getField(targetRow, ["Tema Kelas"])
+  };
+
+  const enriched = detectConflicts(state.calendarRows);
+  const currentItem = enriched.find((x) => x.row === targetRow);
+  const check = evaluateRescheduleCandidate(
+    currentItem || {
+      program: getField(targetRow, ["Program", "_sourceProgram"]),
+      jenisSesi: getSessionTypeValue(targetRow),
+      tema: getField(targetRow, ["Tema Kelas"]),
+      kelompok: getField(targetRow, ["Kelompok"]),
+      tanggalRaw: getField(targetRow, ["Tanggal"]),
+      jamMulaiRaw: getField(targetRow, ["Jam Mulai"]),
+      jamSelesaiRaw: getField(targetRow, ["Jam Selesai"]),
+      fasilTim: getField(targetRow, ["Fasil/Tim Pembinaan"]),
+      mentorNarasumber: getField(targetRow, ["Mentor/Narasumber"]),
+      zoomId: getField(targetRow, ["ZOOM ID"]),
+      zoomInfo: resolveZoomLink(targetRow),
+      row: targetRow
+    },
+    isoTanggal,
+    jamMulaiInput,
+    jamSelesaiInput
+  );
+
+  const tanggalFormatted = formatIndoDateFromInput(isoTanggal);
+  const jamMulaiFormatted = formatTime12h(jamMulaiInput);
+  const jamSelesaiFormatted = formatTime12h(jamSelesaiInput);
+  const waktuUpdate = new Date().toLocaleString("id-ID");
+
+  targetRow.Tanggal = tanggalFormatted;
+  targetRow["Jam Mulai"] = jamMulaiFormatted;
+  targetRow["Jam Selesai"] = jamSelesaiFormatted;
+  targetRow.Status = newStatus;
+  targetRow["Butuh Zoom Alternatif"] = check.butuhZoomAlternatif;
+  targetRow["ZOOM ID"] = check.zoomId;
+  targetRow["LINK ZOOM"] = check.linkZoom;
+  targetRow["Waktu Update"] = waktuUpdate;
+
+  renderCalendarPage();
+  renderRescheduleZoomPreview();
+
+  const updatesPayload = {
+    Tanggal: tanggalFormatted,
+    "Jam Mulai": jamMulaiFormatted,
+    "Jam Selesai": jamSelesaiFormatted,
+    Status: newStatus,
+    "Butuh Zoom Alternatif": check.butuhZoomAlternatif,
+    "ZOOM ID": check.zoomId,
+    "LINK ZOOM": check.linkZoom,
+    "Waktu Update": waktuUpdate
+  };
+
+  try {
+    const syncRes = await postToAppsScript({
+      action: "reschedule_schedule",
+      sheetName: "Data Calendar",
+      match: oldMatch,
+      updates: updatesPayload
+    });
+
+    const waDetails = {
+      program: getField(targetRow, ["Program", "_sourceProgram"]),
+      jenisSesi: getSessionTypeValue(targetRow),
+      temaKelas: getField(targetRow, ["Tema Kelas"]),
+      kelompok: getField(targetRow, ["Kelompok"]),
+      tanggal: tanggalFormatted,
+      jamMulai: jamMulaiFormatted,
+      jamSelesai: jamSelesaiFormatted,
+      mentor: getField(targetRow, ["Mentor/Narasumber"]),
+      fasil: getField(targetRow, ["Fasil/Tim Pembinaan"])
+    };
+
+    if (check.roomCheck.busy) {
+      feedbackEl.innerHTML = `
+        <div class="feedback-box warn">
+          <strong>Jadwal berhasil di-reschedule (${escapeHtml(newStatus)}) — Terdeteksi Bentrok Zoom (Butuh Zoom Alternatif = Ya).</strong><br/>
+          ${escapeHtml(check.roomCheck.reason)}<br/>
+          ${renderAdminWaLinkHtml(waDetails, "feedback")}<br/>
+          <span class="kpi-sub">${escapeHtml(syncRes.message)}</span>
+        </div>
+      `;
+    } else {
+      feedbackEl.innerHTML = `
+        <div class="feedback-box ok">
+          <strong>Jadwal berhasil di-reschedule (${escapeHtml(newStatus)}) — Ruang Zoom Aman / Tersedia.</strong><br/>
+          Jadwal baru: <strong>${escapeHtml(tanggalFormatted)}</strong> (${escapeHtml(jamMulaiFormatted)} - ${escapeHtml(jamSelesaiFormatted)})<br/>
+          <span class="kpi-sub">${escapeHtml(syncRes.message)}</span>
+        </div>
+      `;
+    }
+  } catch (err) {
+    console.error(err);
+    feedbackEl.innerHTML = `<div class="feedback-box info">Jadwal diperbarui di dashboard, namun gagal mengirim perubahan ke Google Spreadsheet.</div>`;
+  }
+}
+
 function openSessionUpdatePanel(item) {
+  closeSessionReschedulePanel();
   state.editingScheduleRow = item.row;
   const panel = document.getElementById("sessionUpdatePanel");
   const metaEl = document.getElementById("updateSessionMeta");
   const statusSelect = document.getElementById("updateStatusSelect");
+  const pengisiInput = document.getElementById("updateNamaPengisiInput");
   const recordInput = document.getElementById("updateLinkRecordInput");
   const modulInput = document.getElementById("updateLinkModulInput");
+  const dokumentasiInput = document.getElementById("updateLinkDokumentasiInput");
+  const realisasiInput = document.getElementById("updateRealisasiWaktuInput");
+  const hadirInput = document.getElementById("updateJumlahHadirInput");
+  const mediaInput = document.getElementById("updateMediaAlatInput");
+  const ringkasanInput = document.getElementById("updateRingkasanMateriInput");
+  const highlightInput = document.getElementById("updateHighlightPesertaInput");
+  const kendalaInput = document.getElementById("updateKendalaInput");
+  const actionPlanInput = document.getElementById("updateActionPlanInput");
   const feedbackEl = document.getElementById("sessionUpdateFeedback");
 
   panel.classList.remove("is-hidden");
   feedbackEl.innerHTML = "";
   metaEl.textContent = `${item.program || "-"} • ${item.jenisSesi || "-"} • ${item.kelompok || "-"} • ${item.tanggalRaw} (${item.jamMulaiRaw} - ${item.jamSelesaiRaw})`;
+
+  // Tampilkan rekomendasi format penamaan ringkas (Mentoring pakai Kelompok, Training pakai Tema)
+  const docNames = buildStandardDocNames(item);
+  const materiCodeEl = document.getElementById("suggestedMateriName");
+  const fotoCodeEl = document.getElementById("suggestedFotoName");
+  if (materiCodeEl) materiCodeEl.textContent = docNames.materiName;
+  if (fotoCodeEl) fotoCodeEl.textContent = docNames.fotoName;
 
   const currentStatus = item.status || "Terjadwal";
   if ([...statusSelect.options].some((o) => o.value === currentStatus)) {
@@ -1978,8 +2790,18 @@ function openSessionUpdatePanel(item) {
     statusSelect.value = "Terlaksana";
   }
 
+  if (pengisiInput) pengisiInput.value = item.namaPengisi && item.namaPengisi !== "-" ? item.namaPengisi : (item.fasilTim || "");
   recordInput.value = item.linkRecord && item.linkRecord !== "-" ? item.linkRecord : "";
   modulInput.value = item.linkModul && item.linkModul !== "-" ? item.linkModul : "";
+  if (dokumentasiInput) dokumentasiInput.value = item.linkDokumentasi && item.linkDokumentasi !== "-" ? item.linkDokumentasi : "";
+  if (realisasiInput) realisasiInput.value = item.realisasiWaktu && item.realisasiWaktu !== "-" ? item.realisasiWaktu : "";
+  if (hadirInput) hadirInput.value = item.jumlahHadir && item.jumlahHadir !== "-" ? item.jumlahHadir : "";
+  if (mediaInput) mediaInput.value = item.mediaAlat && item.mediaAlat !== "-" ? item.mediaAlat : "";
+  if (ringkasanInput) ringkasanInput.value = item.ringkasanMateri && item.ringkasanMateri !== "-" ? item.ringkasanMateri : "";
+  if (highlightInput) highlightInput.value = item.highlightPeserta && item.highlightPeserta !== "-" ? item.highlightPeserta : "";
+  if (kendalaInput) kendalaInput.value = item.kendalaPelaksanaan && item.kendalaPelaksanaan !== "-" ? item.kendalaPelaksanaan : "";
+  if (actionPlanInput) actionPlanInput.value = item.actionPlan && item.actionPlan !== "-" ? item.actionPlan : "";
+
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -1995,15 +2817,51 @@ async function handleSessionUpdateSubmit(event) {
   if (!targetRow) return;
 
   const newStatus = document.getElementById("updateStatusSelect").value.trim();
+  const newNamaPengisi = document.getElementById("updateNamaPengisiInput")?.value.trim() || "";
   const newLinkRecord = document.getElementById("updateLinkRecordInput").value.trim();
   const newLinkModul = document.getElementById("updateLinkModulInput").value.trim();
+  const newLinkDokumentasi = document.getElementById("updateLinkDokumentasiInput")?.value.trim() || "";
+  const newRealisasiWaktu = document.getElementById("updateRealisasiWaktuInput")?.value.trim() || "";
+  const newJumlahHadir = document.getElementById("updateJumlahHadirInput")?.value.trim() || "";
+  const newMediaAlat = document.getElementById("updateMediaAlatInput")?.value.trim() || "";
+  const newRingkasanMateri = document.getElementById("updateRingkasanMateriInput")?.value.trim() || "";
+  const newHighlightPeserta = document.getElementById("updateHighlightPesertaInput")?.value.trim() || "";
+  const newKendala = document.getElementById("updateKendalaInput")?.value.trim() || "";
+  const newActionPlan = document.getElementById("updateActionPlanInput")?.value.trim() || "";
+  const waktuUpdate = new Date().toLocaleString("id-ID");
   const feedbackEl = document.getElementById("sessionUpdateFeedback");
 
   targetRow.Status = newStatus;
+  targetRow["Nama Pengisi"] = newNamaPengisi;
   targetRow.Rekord = newLinkRecord;
   targetRow["Link Modul"] = newLinkModul;
+  targetRow["Link Dokumentasi"] = newLinkDokumentasi;
+  targetRow["Realisasi Waktu"] = newRealisasiWaktu;
+  targetRow["Jumlah Peserta Hadir"] = newJumlahHadir;
+  targetRow["Media & Alat Bantu"] = newMediaAlat;
+  targetRow["Ringkasan Materi"] = newRingkasanMateri;
+  targetRow["Highlight Peserta Aktif"] = newHighlightPeserta;
+  targetRow["Kendala Pelaksanaan"] = newKendala;
+  targetRow["Action Plan Berikutnya"] = newActionPlan;
+  targetRow["Waktu Update"] = waktuUpdate;
 
   renderCalendarPage();
+
+  const updatesPayload = {
+    Status: newStatus,
+    "Nama Pengisi": newNamaPengisi,
+    Rekord: newLinkRecord,
+    "Link Modul": newLinkModul,
+    "Link Dokumentasi": newLinkDokumentasi,
+    "Realisasi Waktu": newRealisasiWaktu,
+    "Media & Alat Bantu": newMediaAlat,
+    "Ringkasan Materi": newRingkasanMateri,
+    "Highlight Peserta Aktif": newHighlightPeserta,
+    "Jumlah Peserta Hadir": newJumlahHadir,
+    "Kendala Pelaksanaan": newKendala,
+    "Action Plan Berikutnya": newActionPlan,
+    "Waktu Update": waktuUpdate
+  };
 
   try {
     const syncRes = await postToAppsScript({
@@ -2016,17 +2874,13 @@ async function handleSessionUpdateSubmit(event) {
         Kelompok: getField(targetRow, ["Kelompok"]),
         "Tema Kelas": getField(targetRow, ["Tema Kelas"])
       },
-      updates: {
-        Status: newStatus,
-        Rekord: newLinkRecord,
-        "Link Modul": newLinkModul
-      }
+      updates: updatesPayload
     });
 
     feedbackEl.innerHTML = `
       <div class="feedback-box ok">
-        Status, Link Record &amp; Link Modul berhasil diperbarui. ${escapeHtml(syncRes.message)}<br/>
-        <strong>Pengingat Wajib Fasil:</strong> Jangan lupa mengisi Berita Acara melalui <a href="${escapeAttr(BERITA_ACARA_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Form Berita Acara Jotform ↗</a>.
+        <strong>Hasil sesi, tautan dokumentasi &amp; berita acara berhasil disimpan!</strong><br/>
+        ${escapeHtml(syncRes.message)}
       </div>
     `;
   } catch (err) {
@@ -2055,11 +2909,9 @@ function renderCalendarPage() {
 
   renderMiniCalendarGrid(filtered);
 
-  // Tampilkan peringatan, info lintas program, dan daftar sesi sesuai bulan aktif (bulan berjalan jika filter Bulan = ALL)
   const activeMonthKey = getActiveConflictMonthKey(selMonth);
   const monthScoped = filtered.filter((item) => item.monthKey === activeMonthKey);
 
-  // Satukan sesi yang terlibat bentrok per tanggal (jika >2 sesi bentrok di tanggal yang sama, gabung jadi 1 blok per tanggal)
   const conflictByDate = new Map();
   const crossByDate = new Map();
 
@@ -2143,7 +2995,7 @@ function renderCalendarPage() {
 
   const tbody = document.getElementById("calendarTableBody");
   if (!monthScoped.length) {
-    tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">Tidak ada jadwal pada bulan ${escapeHtml(activeMonthKey)}. Pilih filter Bulan lain untuk melihat bulan lainnya.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="15" class="empty-cell">Tidak ada jadwal pada bulan ${escapeHtml(activeMonthKey)}. Pilih filter Bulan lain untuk melihat bulan lainnya.</td></tr>`;
     return;
   }
 
@@ -2178,8 +3030,22 @@ function renderCalendarPage() {
 
     const hasModulUrl = /^https?:\/\//i.test(item.linkModul);
     const modulHtml = hasModulUrl
-      ? `<a href="${escapeAttr(item.linkModul)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Modul ↗</a>`
+      ? `<a href="${escapeAttr(item.linkModul)}" target="_blank" rel="noopener noreferrer" class="zoom-link">Buka Materi ↗</a>`
       : escapeHtml(item.linkModul || "-");
+
+    const hasDokUrl = /^https?:\/\//i.test(item.linkDokumentasi);
+    const dokCellHtml = hasDokUrl
+      ? `<a href="${escapeAttr(item.linkDokumentasi)}" target="_blank" rel="noopener noreferrer" class="zoom-link">${escapeHtml(item.linkDokumentasi)} ↗</a>`
+      : escapeHtml(item.linkDokumentasi || "-");
+
+    const completeness = evaluateSessionCompleteness(item);
+    const kelengkapanBadgeHtml = completeness.isComplete
+      ? `<span class="badge badge-ok">Lengkap</span>`
+      : `<span class="badge badge-warn">Dokumen tidak lengkap</span>`;
+
+    const baCheckHtml = completeness.hasBa
+      ? `<span class="ba-check" title="Berita Acara sudah diisi">✓</span>`
+      : `<span class="ba-empty">-</span>`;
 
     return `
       <tr>
@@ -2199,16 +3065,19 @@ function renderCalendarPage() {
         <td>${escapeHtml(item.status || "Terjadwal")}</td>
         <td>${recordHtml}</td>
         <td>${modulHtml}</td>
-        <td>
+        <td class="doc-link-cell">${dokCellHtml}</td>
+        <td class="ba-check-cell">${baCheckHtml}</td>
+        <td class="no-print">
           <div class="action-cell-group">
             <button type="button" class="btn-mini btn-update-session" data-idx="${item.idx}">
               Update Hasil
             </button>
-            <a href="${escapeAttr(BERITA_ACARA_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="btn-mini-link">
-              Berita Acara ↗
-            </a>
+            <button type="button" class="btn-mini btn-mini-reschedule btn-reschedule-session" data-idx="${item.idx}">
+              Edit Jadwal
+            </button>
           </div>
         </td>
+        <td>${kelengkapanBadgeHtml}</td>
       </tr>
     `;
   }).join("");
@@ -2218,6 +3087,14 @@ function renderCalendarPage() {
       const targetIdx = Number(btn.dataset.idx);
       const found = enriched.find((x) => x.idx === targetIdx);
       if (found) openSessionUpdatePanel(found);
+    });
+  });
+
+  tbody.querySelectorAll(".btn-reschedule-session").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetIdx = Number(btn.dataset.idx);
+      const found = enriched.find((x) => x.idx === targetIdx);
+      if (found) openSessionReschedulePanel(found);
     });
   });
 }
@@ -2248,6 +3125,7 @@ async function loadAllData() {
 
   const buckets = {
     awardee: [],
+    talenta: [],
     calendar: [],
     mentoring: [],
     training: [],
@@ -2288,6 +3166,7 @@ async function loadAllData() {
     });
 
     state.awardeeRows = buckets.awardee;
+    state.talentaRows = buckets.talenta;
     state.calendarRows = buckets.calendar;
     state.mentoringRows = buckets.mentoring;
     state.trainingRows = buckets.training;
@@ -2298,12 +3177,14 @@ async function loadAllData() {
 
     populateAwardeeFilters();
     renderAwardeePage();
+    populateTalentaFilters();
+    renderTalentaPage();
     renderMentorPage();
     renderMonitoringPage();
     renderCalendarPage();
 
     const now = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    statusEl.textContent = `Update ${now}: ${state.awardeeRows.length} awardee, ${state.monitoringRows.length} monitoring, ${state.calendarRows.length} jadwal`;
+    statusEl.textContent = `Update ${now}: ${state.awardeeRows.length} awardee, ${state.talentaRows.length} talenta, ${state.monitoringRows.length} monitoring, ${state.calendarRows.length} jadwal`;
   } catch (err) {
     console.error(err);
     statusEl.textContent = "Gagal memuat salah satu CSV. Cek link Publish to web (.csv).";
