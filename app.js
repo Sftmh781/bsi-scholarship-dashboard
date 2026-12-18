@@ -2142,7 +2142,7 @@ function detectConflicts(rows) {
       realisasiWaktu: getField(row, ["Realisasi Waktu"]),
       jumlahHadir: getField(row, ["Jumlah Peserta Hadir", "Jumlah Hadir"]),
       mediaAlat: getField(row, ["Media & Alat Bantu", "Media & Alat Bantu Mentor"]),
-      ringkasanMateri: getField(row, ["Ringkasan Materi"]),
+      ringkasanMateri: getField(row, ["Evaluasi Mentor", "Ringkasan Materi"]),
       highlightPeserta: getField(row, ["Highlight Peserta Aktif", "Peserta Aktif", "Highlight Peserta"]),
       kendalaPelaksanaan: getField(row, ["Kendala Pelaksanaan", "Kendala"]),
       actionPlan: getField(row, ["Action Plan Berikutnya", "Action Plan"]),
@@ -2459,7 +2459,7 @@ async function handleFasilScheduleSubmit(event) {
     "Link Dokumentasi": "",
     "Realisasi Waktu": "",
     "Media & Alat Bantu": "",
-    "Ringkasan Materi": "",
+    "Evaluasi Mentor": "",
     "Highlight Peserta Aktif": "",
     "Jumlah Peserta Hadir": "",
     "Kendala Pelaksanaan": "",
@@ -2837,7 +2837,7 @@ async function handleSessionUpdateSubmit(event) {
   const newRealisasiWaktu = document.getElementById("updateRealisasiWaktuInput")?.value.trim() || "";
   const newJumlahHadir = document.getElementById("updateJumlahHadirInput")?.value.trim() || "";
   const newMediaAlat = document.getElementById("updateMediaAlatInput")?.value.trim() || "";
-  const newRingkasanMateri = document.getElementById("updateRingkasanMateriInput")?.value.trim() || "";
+  const newEvaluasiMentor = document.getElementById("updateRingkasanMateriInput")?.value.trim() || "";
   const newHighlightPeserta = document.getElementById("updateHighlightPesertaInput")?.value.trim() || "";
   const newKendala = document.getElementById("updateKendalaInput")?.value.trim() || "";
   const newActionPlan = document.getElementById("updateActionPlanInput")?.value.trim() || "";
@@ -2865,7 +2865,7 @@ async function handleSessionUpdateSubmit(event) {
   targetRow["Link Dokumentasi"] = newLinkDokumentasi;
   targetRow["Realisasi Waktu"] = newRealisasiWaktu;
   targetRow["Media & Alat Bantu"] = newMediaAlat;
-  targetRow["Ringkasan Materi"] = newRingkasanMateri;
+  targetRow["Evaluasi Mentor"] = newEvaluasiMentor;
   targetRow["Highlight Peserta Aktif"] = newHighlightPeserta;
   targetRow["Jumlah Peserta Hadir"] = newJumlahHadir;
   targetRow["Kendala Pelaksanaan"] = newKendala;
@@ -2883,7 +2883,7 @@ async function handleSessionUpdateSubmit(event) {
     "Link Dokumentasi": newLinkDokumentasi,
     "Realisasi Waktu": newRealisasiWaktu,
     "Media & Alat Bantu": newMediaAlat,
-    "Ringkasan Materi": newRingkasanMateri,
+    "Evaluasi Mentor": newEvaluasiMentor,
     "Highlight Peserta Aktif": newHighlightPeserta,
     "Jumlah Peserta Hadir": newJumlahHadir,
     "Kendala Pelaksanaan": newKendala,
